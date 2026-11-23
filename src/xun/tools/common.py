@@ -150,6 +150,16 @@ class CommandExecutionAllowList:
             "python -m pytest",
             "python3 -m pytest",
 
+            # read-only checks (parse/type/lint only, no in-place fix modes);
+            "python -m py_compile",
+            "python3 -m py_compile",
+            "python -m json.tool",
+            "python3 -m json.tool",
+            "bash -n",
+            "mypy",
+            "pylint",
+            "flake8",
+
             "git status",
             "git --no-pager status",
             "git log",

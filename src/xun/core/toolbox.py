@@ -13,7 +13,7 @@ from .agent_factory import AgentGetterProtocol, AgentGetterParam, agent_run_fact
 from .config import env_defaults
 import rich
 
-STANDARD_TOOL_SET_OPTIONS = Literal["system", "framework", "fs", "patch", "cmd", "search", "browser", "diagnostic"]
+STANDARD_TOOL_SET_OPTIONS = Literal["system", "framework", "fs", "patch", "cmd", "search", "browser"]
 
 class ToolBox:
 
@@ -34,11 +34,11 @@ class ToolBox:
         """
         Register standard tools provided by the system.
         Call this method to quickly set up a toolbox with a wide range of capabilities for your agent.
-        Tool sets: system, framework, fs, patch, cmd, search, browser, diagnostic.
+        Tool sets: system, framework, fs, patch, cmd, search, browser.
         """
         # deferred: builtin tools live outside core (xun.tools)
         from ..tools import (
-            expose_browser_tools, expose_cmd_tools, expose_diagnostic_tools,
+            expose_browser_tools, expose_cmd_tools,
             expose_framework_tools, expose_fs_tools, expose_patch_tools,
             expose_search_tools, expose_system_tools,
         )
@@ -50,7 +50,6 @@ class ToolBox:
             "cmd": expose_cmd_tools,
             "search": expose_search_tools,
             "browser": expose_browser_tools,
-            "diagnostic": expose_diagnostic_tools,
         }
         if not tool_set:
             tool_set = tuple(factories.keys())

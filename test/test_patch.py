@@ -224,7 +224,7 @@ class TestApplyPatch(PatchTestBase):
                 self.assertEqual(target.read_text(), EXPECTED)
 
     def test_tool_schema_and_dispatch(self):
-        toolbox = ToolBox().with_defaults("patch", "diagnostic")
+        toolbox = ToolBox().with_defaults("patch")
         tools = {tool.name: tool for tool in toolbox.list_tools()}
         self.assertNotIn("diff_files", tools)
         schema = tools["apply_patch"].tool_schema["function"]
