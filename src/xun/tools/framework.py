@@ -74,6 +74,7 @@ def framework_respond_with_artifacts(
     """
     Deliver the final reply and end the turn.
     Call this as the last step of the task, whenever you need to deliver a reply with file references.
+    When calling this, keep the assistant message itself empty: `content` IS the reply.
 
     - `content`: the text reply shown to the user. It must be self-contained: mention the
       artifacts in the text itself, as if no file references were attached.
