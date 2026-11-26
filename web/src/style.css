@@ -104,7 +104,8 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-
 .jump-fade-enter-active, .jump-fade-leave-active { transition: opacity .15s ease, transform .15s ease; }
 .jump-fade-enter-from, .jump-fade-leave-to { opacity: 0; transform: translateY(6px); }
 .stream { width: min(780px, calc(100% - 40px)); margin: 0 auto; padding: 34px 0 18px; }
-.message { margin: 0 0 22px; overflow-wrap: anywhere; }
+@keyframes message-in { from { opacity: 0; transform: translateY(2px); } }
+.message { margin: 0 0 22px; overflow-wrap: anywhere; animation: message-in .3s ease-out; }
 .message-label { margin-bottom: 6px; display: flex; align-items: center; gap: 5px; color: var(--muted); font: 500 10px/1 'Fira Code', monospace; text-transform: uppercase; letter-spacing: .05em; }
 .message-meta { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
 .message:not(.user) .message-meta { padding-right: 8px; }
