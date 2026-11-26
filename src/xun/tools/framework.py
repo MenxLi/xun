@@ -74,14 +74,18 @@ def framework_respond_with_artifacts(
     """
     Deliver the final reply and end the turn.
     Call this as the last step of the task, whenever you need to deliver a reply with file references.
-    When calling this, keep the assistant message itself empty: `content` IS the reply.
 
+    Arguments:
     - `content`: the text reply shown to the user. It must be self-contained: mention the
       artifacts in the text itself, as if no file references were attached.
     - `artifacts`: files/folders you want to refer to, each with `path` (relative to the working
       directory) and an optional `note`. Whenever your reply involves files you produced, attach
       them here; this is display metadata that may be rendered for better visualization, never 
       a substitution for `content`.
+
+    When calling this:
+    - the tool arguments `content` is the message content to be delivered to the user.
+    - DO NOT repeat the content in the body of your reply; it should be empty.
 
     If you just need to reply without attaching files, just end the turn without tool calls.
     """
