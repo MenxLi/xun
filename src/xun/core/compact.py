@@ -82,7 +82,7 @@ class ToolCallCompactResult:
     reclaimed_count: int
     reclaimed_fraction: float
 
-def compact_conversation(agent: "Agent[Agent.T.Init]", keep_recent: int = 24) -> SummaryCompactResult:
+def compact_conversation(agent: "Agent[Agent.T.Init]", keep_recent: int | float = 0.3) -> SummaryCompactResult:
     """
     Condense conversation history via `Conversation.compact`,
     supplying the summarizer and logging.
@@ -152,12 +152,15 @@ class CompactorAbstract(ABC):
 @dataclass
 class AutoCompactor(CompactorAbstract):
     """Cheap tool-call reclaims first, escalating to a full summary when needed."""
+
     escalation_rounds: int = 2
     """Cheap rounds before escalating to a summary."""
     max_retries: int = 2
     """Further full compactions allowed while the token estimate stays over the threshold."""
     toolcall_keep_max: int = 12
-    summary_keep_max: int = 24      # about 2x the toolcall_keep_max
+    """Maximum number of recent tool calls to keep during cheap compaction."""
+    summary_keep_max: int | float = 0.3
+    """Maximum number or fraction of recent messages to keep during summary compaction."""
 
     def auto_compact(self, agent: "Agent[Agent.T.Init]") -> None:
         self._auto_compact(agent, self.toolcall_keep_max, self.summary_keep_max, self.max_retries)
@@ -166,7 +169,7 @@ class AutoCompactor(CompactorAbstract):
         self, 
         agent: "Agent[Agent.T.Init]", 
         toolcall_keep_max: int, 
-        summary_keep_max: int, 
+        summary_keep_max: int | float, 
         remaining: int, 
         est_tokens: int | None = None,
     ) -> None:
@@ -197,13 +200,18 @@ class AutoCompactor(CompactorAbstract):
             r = compact_conversation(agent, keep_recent = summary_keep_max)
             if not r.compacted:
                 return  # compact_conversation already reported why
+            if r.reclaimed_fraction <= 0:
+                agent.display_error("Conversation compaction did not shrink the history; no further progress possible.")
+                return
             if (et:=int(estimated_token_after_reclaim * (1 - r.reclaimed_fraction))) <= ac.token_threshold * ESCALATION_RATIO:
                 return
             if remaining == 0:
                 agent.display_error(f"Conversation still ~{et} tokens after compaction; no further progress possible.")
             else:
                 agent.display_warning(f"Estimated tokens after full conversation compaction: {et}. Will auto-compact again.")
-                self._auto_compact(agent, toolcall_keep_max//2, summary_keep_max//2, remaining - 1, est_tokens=et)
+                next_toolcall_keep_max = toolcall_keep_max // 2
+                next_summary_keep_max = summary_keep_max / 2 if isinstance(summary_keep_max, float) else summary_keep_max // 2
+                self._auto_compact(agent, next_toolcall_keep_max, next_summary_keep_max, remaining - 1, est_tokens=et)
         except CancelledError:
             raise
         except Exception as exc:

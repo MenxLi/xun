@@ -211,10 +211,14 @@ class Conversation:
         """Original content of a compacted tool call, None if it was never compacted."""
         return self._compacted_toolcalls.get(toolcall_id)
 
-    def compact(self, summarize: Callable[[list[AbstractMessage]], str | None], keep_recent: int):
+    def compact(self, summarize: Callable[[list[AbstractMessage]], str | None], keep_recent: int | float):
         """Replace messages before a cut point with a `summarize(messages)` summary
         (None to abort) in the system message, keeping a tail of at most `keep_recent`
         messages. History is untouched unless the status is COMPACTED.
+
+        `keep_recent` may be an integer or a fraction:
+        - an integer specifies the maximum number of recent messages to keep.
+        - a float in [0, 1] specifies the maximum fraction of the estimated history length to keep.
 
         The anchor — the last non-synthetic user message — is always kept verbatim:
         cut at it when its tail fits, otherwise at the window start advanced to a
@@ -222,9 +226,25 @@ class Conversation:
         orphaned tool result or a context-bound annotation. When carrying the anchor
         across that cut left a gap, a `developer` notice right after it marks it.
         """
+        assert keep_recent >= 0, "keep_recent must be non-negative."
         len_before = self.estimated_message_length()
-        msgs = self.messages
 
+        if isinstance(keep_recent, float):
+            assert keep_recent <= 1.0
+            # iterate through the messages from the end until the fraction is reached
+            _total_length = len_before
+            _target_length = _total_length * keep_recent
+            _kept_length = 0
+            keep_recent_i = 0
+            for msg in reversed(self.messages):
+                if _kept_length + self._estimate_message_length(msg) > _target_length:
+                    break
+                _kept_length += self._estimate_message_length(msg)
+                keep_recent_i += 1
+        else:
+            keep_recent_i = keep_recent
+
+        msgs = self.messages
         anchor: int = -1    # the place of the last non-synthetic user message
         for i in range(len(msgs) - 1, -1, -1):
             if isinstance(msg_i:=msgs[i], UserMessage) and not msg_i.is_synthetic:
@@ -235,7 +255,7 @@ class Conversation:
         # cut at the anchor when its tail fits (max picks the anchor), otherwise at the
         # window start; when the window start lands inside the anchor's tail (anchor > 0),
         # the anchor is carried to the head of the tail below
-        cut = max(anchor, len(msgs) - keep_recent)
+        cut = max(anchor, len(msgs) - keep_recent_i)
         while cut < len(msgs) and msgs[cut].role not in ("user", "assistant"):
             cut += 1
 

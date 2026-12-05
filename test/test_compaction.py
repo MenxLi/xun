@@ -168,6 +168,20 @@ class ConversationCompactTest(unittest.TestCase):
         self.assertEqual(conversation.messages, before)
         self.assertEqual(conversation.total_tokens, 12345)
 
+    def test_fractional_keep_recent_keeps_a_bounded_tail(self) -> None:
+        # a tiny fraction keeps nothing by the length loop, but the anchor is
+        # still preserved verbatim
+        conversation = Conversation()
+        conversation.set_system_message_content("sys")
+        conversation.add_user_message("anchor task")
+        for i in range(10):
+            conversation.messages.append(RawOpenAIMessage(
+                raw={"role": "assistant", "content": "x" * (100 * (i + 1))}))
+
+        self.assertTrue(conversation.compact(lambda messages: "S", keep_recent=0.01).compacted)
+        self.assertIn("user", [m.role for m in conversation.messages])
+        self.assertLess(len(conversation.messages), 12)
+
     def test_successful_summary_invalidates_token_count(self) -> None:
         conversation = _conversation_with_tool_chain(tool_rounds=3)
         conversation.total_tokens = 99999
@@ -260,8 +274,22 @@ class AutoCompactionTest(unittest.TestCase):
         agent.conversation.messages = agent.conversation.messages[:4]  # below keep_max, nothing to reclaim
         with patch("xun.core.compact.compact_conversation", self._summary(agent)) as compact_conversation:
             AutoCompactor().auto_compact(agent)
-        # zero reclaim keeps the estimate over threshold, but the first summary fixes it
+        # zero reclaim keeps the estimate over threshold, but the summary shrinks the
+        # history below it, so no escalation retry follows
         self.assertEqual(compact_conversation.call_count, 1)
+
+    def test_stops_retrying_when_summary_does_not_shrink_history(self) -> None:
+        # negative reclaimed_fraction: retrying with a smaller window cannot help
+        agent = self._agent(1_000, 9_999_999)
+        bloated = MagicMock(side_effect=lambda *a, **k: SummaryCompactResult(
+            SummaryCompactResult.Status.COMPACTED, "Conversation history condensed.",
+            reclaimed_fraction=-0.5,
+        ))
+        with patch("xun.core.compact.compact_conversation", bloated) as compact_conversation:
+            AutoCompactor().auto_compact(agent)
+        compact_conversation.assert_called_once()
+        agent.display_error.assert_called_once()
+        self.assertIn("did not shrink", agent.display_error.call_args.args[0])
 
     def test_no_retrigger_while_token_count_unknown(self) -> None:
         agent = self._agent(1_000, None)
