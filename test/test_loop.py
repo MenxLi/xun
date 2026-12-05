@@ -157,7 +157,7 @@ class ConclusiveToolResultTest(unittest.TestCase):
         assert isinstance(closing, ModelMessageEvent)
         self.assertTrue(closing.conclusive)
         self.assertEqual(closing.content, "done")
-        self.assertEqual(closing.total_tokens, 123)
+        self.assertEqual(received[-1].agent.total_tokens, 123)
         self.assertEqual(received[-1].meta, {"artifacts": [{"path": "out/report.md", "dir": False, "note": "report"}]})
 
         # closing message sits outside the tool-call span so displays render it top-level

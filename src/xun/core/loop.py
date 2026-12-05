@@ -93,7 +93,6 @@ def _execute_step(params: ExecutionLoopParams, remaining_iterations: int) -> tup
             ModelMessageEvent(
                 model_call_id=str(uuid.uuid4()),
                 content=final.content,
-                total_tokens=agent.conversation.total_tokens or 0,
                 conclusive=True,
             ),
             meta=dict(final.meta),  # copy: the conversation's dict stays owned by the model-facing history
@@ -273,16 +272,10 @@ def _run_model_call(params: ExecutionLoopParams, remaining_iterations: int) -> C
     if usage:
         agent.conversation.total_tokens = usage.total_tokens
     if message.content:
-        total_tokens = agent.conversation.total_tokens
-        if total_tokens is None:
-            # all openai-compatible providers should report token usage upon here
-            # so should not happen, but just in case
-            raise RuntimeError("Model provider did not report token usage")
         agent.display_event(ModelMessageEvent(
             model_call_id=call_id,
             content=message.content,
             reasoning=message.reasoning,
-            total_tokens=total_tokens,
             conclusive=not message.tool_calls,
             ))
     return message

@@ -22,6 +22,7 @@ from .tracing import SpanContext
 if TYPE_CHECKING:
     from .agent import Agent
     from .config import AgentConfig
+    from .conversation import Conversation
 
 class DisplayAbstract(DisplayEventStoreMixin, ABC):
     """
@@ -76,6 +77,7 @@ class AgentDisplayProtocol(Protocol):
     hooks: Hooks
     config: AgentConfig
     span: SpanContext
+    conversation: Conversation
 
 class AgentDisplayMixin(AgentDisplayProtocol, Generic[LifecycleT]):
     """Display-facing helpers for Agent: event emission, messages and prompts."""

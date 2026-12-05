@@ -166,8 +166,9 @@ class Display(DisplayAbstract):
             if t > 1000:
                 return f"{t/1000:.1f}k"
             return f"{t}"
-        if not ev.content.strip(): 
+        if not ev.content.strip():
             return
+        tokens = event.agent.total_tokens
         parts = [
             rich.text.Text.assemble(
                 ("──── ", "dim cyan"),
@@ -188,11 +189,12 @@ class Display(DisplayAbstract):
                 parts.append(line)
             parts.append(rich.text.Text(""))
 
-        parts.append(rich.rule.Rule(
-            rich.text.Text(f"{fmt_tokens(ev.total_tokens)} tokens", style="dim"),
-            style="dim cyan",
-            align="right",
-        ))
+        if tokens is not None:
+            parts.append(rich.rule.Rule(
+                rich.text.Text(f"{fmt_tokens(tokens)} tokens", style="dim"),
+                style="dim cyan",
+                align="right",
+            ))
         self._print(rich.console.Group(*parts))
 
     @staticmethod

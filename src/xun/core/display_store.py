@@ -225,9 +225,9 @@ def _group_events(events: Sequence[DisplayEvent]) -> list[Block]:
                 if p.content.strip():
                     close_batch()
                     blocks.append(Block(kind="message", label=event.agent.name,
-                                        html=_render_markdown(p.content), tokens=p.total_tokens, time=stamp))
+                                        html=_render_markdown(p.content), tokens=event.agent.total_tokens, time=stamp))
                 else:
-                    open_activity(event).tokens = p.total_tokens
+                    open_activity(event).tokens = event.agent.total_tokens
             case ModelWorkingEvent():
                 open_activity(event)
             case AgentBindEvent():
@@ -428,7 +428,7 @@ class DisplayEventStoreMixin:
         import jinja2
         events = self.events()
         latest_tokens = next(
-            (event.payload.total_tokens for event in reversed(events) if isinstance(event.payload, ModelMessageEvent)),
+            (event.agent.total_tokens for event in reversed(events) if event.agent.total_tokens is not None),
             None,
         )
         environment = jinja2.Environment(autoescape=True)

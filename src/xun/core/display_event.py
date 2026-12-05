@@ -27,8 +27,6 @@ class ModelMessageEvent(BaseModel):
     model_call_id: str
     content: str
     reasoning: Optional[str] = None
-    total_tokens: int
-    """ Total tokens consumed by the conversation so far, as reported by the provider. """
     conclusive: bool = False
     """Whether the message concludes the execution, i.e. it is not followed by tool calls."""
 
@@ -146,7 +144,7 @@ _HTML_BREAK_RE = re.compile(r"<\s*(?:br\s*/?|/(?:p|div|h[1-6]|li|tr|ul|ol|table|
 _HTML_TAG_RE = re.compile(r"<[^>]*>", re.DOTALL)
 
 class HTMLInfoEvent(BaseModel):
-    """Custom HTML info message; non-HTML displays fall back to `to_text()`. """
+    """Custom HTML info message."""
     html: str
 
     title: Optional[str] = None
@@ -228,23 +226,27 @@ class AgentInfo(BaseModel):
     name: str
     identifier: str
     workdir: Annotated[Path, PlainSerializer(_ser_path)]
+    total_tokens: int | None = None
 
     @staticmethod
     def from_agent(agent: "AgentDisplayProtocol") -> AgentInfo:
-        return AgentInfo(name=agent.name, identifier=agent.identifier, workdir=agent.workspace.workdir)
+        return AgentInfo(
+            name=agent.name,
+            identifier=agent.identifier,
+            workdir=agent.workspace.workdir,
+            total_tokens=agent.conversation.total_tokens
+        )
 
 class DisplayEvent(BaseModel, Generic[DisplayEventT]):
     timestamp: float = Field(default_factory=lambda: time.time())
-    """ The timestamp when the event was created, in seconds since the epoch.  """
 
     name: str
     """ The name of the event type, e.g. 'ModelMessageEvent', 'ToolCallEvent', etc. """
 
     agent: AgentInfo
-    """ The agent that emitted the event. Represented as an `AgentInfo` object. """
+    """ Serializable information about the agent that emitted the event. """
 
     span: SpanSnapshot
-    """ The span context snapshot when the event was emitted, for trace attribution. """
 
     meta: dict[str, JsonType] = Field(default_factory=dict)
     """ Display-side annotations on top of the payload (the event itself stays what happened).

@@ -119,8 +119,8 @@ const streamViewKey = computed(() => `${currentSessionPath.value}:${selectedOnly
 const selectedAgentTokens = computed(() => {
   for (let i = events.value.length - 1; i >= 0; i--) {
     const event = events.value[i]
-    if (event.name !== 'ModelMessageEvent' || event.agent.identifier !== selectedAgentId.value) continue
-    return event.payload.total_tokens
+    if (event.agent.identifier !== selectedAgentId.value) continue
+    return event.agent.total_tokens ?? null
   }
   return null
 })

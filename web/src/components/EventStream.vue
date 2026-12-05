@@ -65,6 +65,7 @@ const items = computed<StreamItem[]>(() => {
       batch.agents.push(activity)
     }
     activity.lastTool = null
+    activity.tokens = data.agent.total_tokens ?? activity.tokens
     latestActivities.set(data.agent.identifier, activity)
     return activity
   }
@@ -100,7 +101,6 @@ const items = computed<StreamItem[]>(() => {
       const hasContent = !!data.payload.content.trim()
       if (data.payload.reasoning?.trim()) {
         const current = ensureActivity(data, index)
-        current.tokens = hasContent ? null : data.payload.total_tokens
         current.last = data
         current.steps.push({ kind: 'reason', key: `reason-${index}`, event: data })
         addPreview(batch!, data, index, data.payload.reasoning)
@@ -418,7 +418,7 @@ onBeforeUnmount(() => window.clearTimeout(copyTimer))
             <template v-if="item.data.name === 'ModelMessageEvent'">
               <Ellipsis v-if="isIntermediate(item.data)" :size="11" />
               <span v-else class="message-recipient">·</span>
-              <span class="token-usage" :title="t('stream.tokensTitle')">{{ formatTokens(item.data.payload.total_tokens) }} {{ t('app.tokens') }}</span>
+              <span v-if="item.data.agent.total_tokens != null" class="token-usage" :title="t('stream.tokensTitle')">{{ formatTokens(item.data.agent.total_tokens) }} {{ t('app.tokens') }}</span>
             </template>
             <span class="message-meta">
               <button

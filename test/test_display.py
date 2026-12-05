@@ -75,7 +75,7 @@ class DisplayTest(unittest.TestCase):
                 self.assertTrue(started.wait(3))
                 pipe.send_text("\x1b[B")
                 display.on_event(_ev(ModelMessageEvent(
-                    model_call_id="m1", content="background", total_tokens=1,
+                    model_call_id="m1", content="background",
                 )))
                 self.assertTrue(redrawn.wait(3), repr(output.getvalue()))
                 restored = output.getvalue().partition("background")[2]
@@ -106,7 +106,7 @@ class DisplayTest(unittest.TestCase):
             self.assertTrue(input_started.wait(1))
 
             event_thread = threading.Thread(target=display.on_event, args=(_ev(ModelMessageEvent(
-                model_call_id="m1", content="background", total_tokens=1,
+                model_call_id="m1", content="background",
             )),))
             event_thread.start()
             event_thread.join(1)
@@ -124,7 +124,7 @@ class DisplayTest(unittest.TestCase):
         output = io.StringIO()
         display.console = rich.console.Console(file=output, force_terminal=True, width=100)
         display.on_event(_ev(ModelMessageEvent(
-            model_call_id="m1", content="built", total_tokens=42,
+            model_call_id="m1", content="built",
         ), meta={"artifacts": [
             {"path": "out/report.md", "dir": False, "note": "the report"},
             {"path": "out assets", "dir": True},
@@ -330,7 +330,7 @@ class EventFilterTest(unittest.TestCase):
             e.payload.content = e.payload.content.upper()
             return e
         mute = lambda e: None if e.payload.content == "mute" else e
-        ev = lambda c: _ev(ModelMessageEvent(model_call_id="m", content=c, total_tokens=1))
+        ev = lambda c: _ev(ModelMessageEvent(model_call_id="m", content=c))
 
         with display.event_filter(mute):
             self.assertIsNone(display._filter_event(ev("mute")))
@@ -375,7 +375,7 @@ class RenderHistoryAsHtmlTest(unittest.TestCase):
     def test_user_images_and_assistant_message_render(self) -> None:
         events = [
             _ev(UserMessageEvent.from_inputs("请分析图片", images=["https://example.com/chart.png"])),
-            _ev(ModelMessageEvent(model_call_id="m1", content="这是分析结果。", total_tokens=123)),
+            _ev(ModelMessageEvent(model_call_id="m1", content="这是分析结果。")),
         ]
 
         html = _render(events)
@@ -404,7 +404,7 @@ class RenderHistoryAsHtmlTest(unittest.TestCase):
             _ev(ConfirmEvent(choice="Yes", choices=["Yes", "No"], source="auto", prompt="Allow?")),
             _ev(ToolCallEvent(tool_call_id="c1", tool_name="exec", args={"cmd": "ls"})),
             _ev(ToolResultEvent(tool_call_id="c1", result="ok")),
-            _ev(ModelMessageEvent(model_call_id="m1", content="done", total_tokens=42)),
+            _ev(ModelMessageEvent(model_call_id="m1", content="done")),
         ]
 
         html = _render(events)

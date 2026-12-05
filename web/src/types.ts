@@ -2,6 +2,7 @@ export interface AgentInfo {
   identifier: string
   name: string
   workdir: string
+  total_tokens?: number | null
 }
 
 export interface SpanSnapshot {
@@ -68,7 +69,7 @@ export type DisplayEvent =
   | EventEnvelope<'AgentRunningStartEvent', Record<string, never>>
   | EventEnvelope<'AgentRunningEndEvent', Record<string, never>>
   | EventEnvelope<'ModelWorkingEvent', { model_call_id: string; remaining_iterations?: number | null }>
-  | EventEnvelope<'ModelMessageEvent', { model_call_id: string; content: string; reasoning?: string | null; total_tokens: number; conclusive: boolean }>
+  | EventEnvelope<'ModelMessageEvent', { model_call_id: string; content: string; reasoning?: string | null; conclusive: boolean }>
   | ToolCallDisplayEvent
   | ToolResultDisplayEvent
   | EventEnvelope<'ShowHistoryEvent', { history: Array<{ role: string; content: unknown }> }>
