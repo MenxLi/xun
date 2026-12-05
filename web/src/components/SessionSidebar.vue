@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { GitBranch, LoaderCircle, LogOut, MoreHorizontal, Pencil, Plus, Trash2, X } from 'lucide-vue-next'
+import { GitBranch, LoaderCircle, LogOut, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from 'lucide-vue-next'
 import AppDialog from './AppDialog.vue'
 import ResizeHandle from './ResizeHandle.vue'
 import { logout } from '../api'
@@ -27,6 +27,11 @@ const emit = defineEmits<{
 
 const settings = useSettingsStore()
 const { t } = useI18n()
+const query = ref('')
+const visibleSessions = computed(() => {
+  const q = query.value.trim().toLowerCase()
+  return q ? props.sessions.filter((s) => s.name.toLowerCase().includes(q)) : props.sessions
+})
 const renamingPath = ref<string | null>(null)
 const renameName = ref('')
 const renameInput = ref<HTMLInputElement>()
@@ -140,10 +145,17 @@ onBeforeUnmount(() => {
       </div>
     </header>
 
+    <div class="session-search">
+      <Search :size="13" />
+      <input v-model="query" type="search" :placeholder="t('sessions.searchSessions')" :aria-label="t('sessions.searchSessions')">
+      <button v-if="query" class="icon-button" @click="query = ''"><X :size="12" /></button>
+    </div>
+
     <div v-if="error" class="session-error">{{ error }}</div>
     <nav class="session-list" :aria-label="t('sessions.title')" @scroll="closeMenu">
+      <div v-if="!visibleSessions.length" class="session-empty">{{ t('sessions.noSessionsFound') }}</div>
       <div
-        v-for="session in sessions"
+        v-for="session in visibleSessions"
         :key="session.path"
         class="session-row"
         :class="{ active: session.path === currentPath }"

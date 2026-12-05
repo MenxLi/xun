@@ -51,6 +51,8 @@ const zh: typeof en = {
     title: '会话',
     newSession: '新建会话',
     closeSessions: '关闭会话列表',
+    searchSessions: '搜索会话',
+    noSessionsFound: '没有匹配的会话',
     sessionName: '会话名称',
     sessionActions: '会话操作',
     idle: '空闲 · 就绪',
@@ -159,7 +161,6 @@ const zh: typeof en = {
   },
   files: {
     searchNames: '筛选文件和文件夹名',
-    clearSearch: '清空搜索',
     noMatches: '没有匹配的文件或文件夹',
     workspace: '工作区',
     files: '文件',

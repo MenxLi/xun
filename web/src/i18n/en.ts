@@ -49,6 +49,8 @@ export default {
     title: 'Sessions',
     newSession: 'New session',
     closeSessions: 'Close sessions',
+    searchSessions: 'Search sessions',
+    noSessionsFound: 'No matching sessions',
     sessionName: 'Session name',
     sessionActions: 'Session actions',
     idle: 'Idle · Ready',
@@ -157,7 +159,6 @@ export default {
   },
   files: {
     searchNames: 'Filter file and folder names',
-    clearSearch: 'Clear search',
     noMatches: 'No matching files or folders',
     workspace: 'Workspace',
     files: 'Files',
