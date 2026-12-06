@@ -3,7 +3,9 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ComponentPublicInstance } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowLeft, Bot, Check, Clock, Copy, Download, File, FilePlus, Folder, FolderArchive, FolderPlus, FolderUp, Globe, Info, MoreHorizontal, Pencil, RefreshCw, Search, Square, Trash2, Upload, X } from 'lucide-vue-next'
+import ActionMenu from './ActionMenu.vue'
 import FilePreview from './FilePreview.vue'
+import FileInfoDialog from './FileInfoDialog.vue'
 import AppDialog from './AppDialog.vue'
 import ResizeHandle from './ResizeHandle.vue'
 import UploadNotice from './UploadNotice.vue'
@@ -54,7 +56,7 @@ const filteredEntries = computed(() => {
 const loading = ref(false)
 const activeMenu = ref<'toolbar' | 'entry' | null>(null)
 const activeEntry = ref<FileEntry | null>(null)
-const menuPosition = ref({ top: '0px', left: '0px' })
+const menuAnchor = ref<HTMLElement | null>(null)
 const error = ref('')
 const servers = ref<ServeServer[]>([])
 const activeServers = computed(() => servers.value.filter(server => server.expires_at * 1000 > now.value))
@@ -105,35 +107,21 @@ function toggleMenu(kind: 'toolbar' | 'entry', event: MouseEvent, entry?: FileEn
     closeMenu()
     return
   }
-  const button = event.currentTarget as HTMLElement
-  const rect = button.getBoundingClientRect()
-  const margin = 6
-  const width = 176
-  const height = kind === 'entry' ? (entry?.kind === 'directory' ? 170 : 138) : 138
-  const top = rect.bottom + 4 + height <= window.innerHeight - margin
-    ? rect.bottom + 4
-    : rect.top - height - 4
-  menuPosition.value = {
-    top: `${Math.max(margin, Math.min(top, window.innerHeight - height - margin))}px`,
-    left: `${Math.max(margin, Math.min(rect.right - width, window.innerWidth - width - margin))}px`,
-  }
   activeMenu.value = kind
   activeEntry.value = entry ?? null
+  menuAnchor.value = event.currentTarget as HTMLElement
 }
 
 function closeMenu() {
   activeMenu.value = null
   activeEntry.value = null
+  menuAnchor.value = null
 }
 
 onMounted(() => {
-  window.addEventListener('resize', closeMenu)
-  document.addEventListener('click', closeMenu)
   serveTimer = window.setInterval(() => { now.value = Date.now(); void loadServers() }, 30_000)
 })
 onBeforeUnmount(() => {
-  window.removeEventListener('resize', closeMenu)
-  document.removeEventListener('click', closeMenu)
   window.clearInterval(serveTimer)
 })
 
@@ -274,18 +262,6 @@ async function showInfo(entry: FileEntry) {
   } catch (reason) {
     if (request === metadataRequest) error.value = errorMessage(reason, t('files.inspectPathError'))
   }
-}
-
-function formatSize(size: number | null) {
-  if (size === null) return '—'
-  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB']
-  const unit = Math.min(Math.floor(Math.log(Math.max(size, 1)) / Math.log(1024)), units.length - 1)
-  const value = size / 1024 ** unit
-  return `${new Intl.NumberFormat(undefined, { maximumFractionDigits: unit === 0 ? 0 : 1 }).format(value)} ${units[unit]}`
-}
-
-function formatModified(timestamp: number) {
-  return new Date(timestamp * 1000).toLocaleString()
 }
 
 function closeDialog() {
@@ -486,7 +462,7 @@ function serveRemaining(server: ServeServer): string {
 </script>
 
 <template>
-  <aside class="file-browser" :class="{ 'drag-active': dragActive }" :style="{ width: `${settings.filesWidth}px` }" @click="activeMenu = null" @keydown.esc="activeMenu = null" @dragenter.prevent="onDragEnter" @dragover.prevent @dragleave.prevent="onDragLeave" @drop.prevent="onDrop">
+  <aside class="file-browser" :class="{ 'drag-active': dragActive }" :style="{ width: `${settings.filesWidth}px` }" @dragenter.prevent="onDragEnter" @dragover.prevent @dragleave.prevent="onDragLeave" @drop.prevent="onDrop">
     <ResizeHandle orientation="horizontal" @drag="resizeWidth" @reset="settings.filesWidth = 310" />
     <header class="file-header">
       <div>
@@ -526,7 +502,7 @@ function serveRemaining(server: ServeServer): string {
         <button class="icon-button danger" :title="t('files.serveStop')" @click="stopServing(server)"><Square :size="12" /></button>
       </div>
     </div>
-    <div class="file-list" :aria-busy="loading || uploading" @scroll="closeMenu">
+    <div class="file-list" :aria-busy="loading || uploading">
       <div v-if="available === false" class="file-empty">{{ t('files.accessDisabled') }}</div>
       <div v-else-if="available && agentId && !loading && !entries.length && inlineAction === null" class="file-empty">{{ t('files.emptyFolder') }}</div>
       <div v-else-if="available && agentId && !loading && !filteredEntries.length && inlineAction === null" class="file-empty">{{ t('files.noMatches') }}</div>
@@ -553,44 +529,31 @@ function serveRemaining(server: ServeServer): string {
       </div>
     </div>
 
-    <Teleport to="body">
-      <div v-if="activeMenu" class="action-menu" :style="menuPosition" @click.stop>
-        <template v-if="activeMenu === 'toolbar'">
-          <button @click="startInlineEdit('create')"><FolderPlus :size="14" /><span>{{ t('files.newFolder') }}</span></button>
-          <button @click="startInlineEdit('createFile')"><FilePlus :size="14" /><span>{{ t('files.newFile') }}</span></button>
-          <button :disabled="uploading" @click="browse(false); closeMenu()"><Upload :size="14" /><span>{{ t('files.uploadFiles') }}</span></button>
-          <button :disabled="uploading" @click="browse(true); closeMenu()"><FolderUp :size="14" /><span>{{ t('files.uploadFolder') }}</span></button>
-          <a :href="api.archiveUrl(agentId, path)" :download="archiveName(path)" @click="closeMenu"><FolderArchive :size="14" /><span>{{ t('files.downloadFolder') }}</span></a>
-          <button :disabled="serveBusy || !available || !!servingFor(path)" @click="servePath(path)"><Globe :size="14" /><span>{{ servingFor(path) ? t('files.serveRunning') : t('files.serveHere') }}</span></button>
-        </template>
-        <template v-else-if="activeEntry">
-          <button @click="showInfo(activeEntry)"><Info :size="14" /><span>{{ t('files.info') }}</span></button>
-          <button @click="startInlineEdit('move', activeEntry)"><Pencil :size="14" /><span>{{ t('files.renameOrMove') }}</span></button>
-          <a v-if="activeEntry.kind === 'file'" :href="api.downloadUrl(agentId, activeEntry.path)" :download="activeEntry.name" @click="closeMenu"><Download :size="14" /><span>{{ t('files.download') }}</span></a>
-          <a v-else :href="api.archiveUrl(agentId, activeEntry.path)" :download="archiveName(activeEntry.path)" @click="closeMenu"><FolderArchive :size="14" /><span>{{ t('files.downloadFolder') }}</span></a>
-          <button v-if="activeEntry.kind === 'directory'" :disabled="serveBusy || !available || !!servingFor(activeEntry.path)" @click="servePath(activeEntry.path)"><Globe :size="14" /><span>{{ servingFor(activeEntry.path) ? t('files.serveRunning') : t('files.serve') }}</span></button>
-          <button class="danger" @click="openDeleteDialog(activeEntry)"><Trash2 :size="14" /><span>{{ t('common.delete') }}</span></button>
-        </template>
-      </div>
-
-    </Teleport>
+    <ActionMenu :anchor="menuAnchor" @close="closeMenu">
+      <template v-if="activeMenu === 'toolbar'">
+        <button @click="startInlineEdit('create')"><FolderPlus :size="14" /><span>{{ t('files.newFolder') }}</span></button>
+        <button @click="startInlineEdit('createFile')"><FilePlus :size="14" /><span>{{ t('files.newFile') }}</span></button>
+        <button :disabled="uploading" @click="browse(false); closeMenu()"><Upload :size="14" /><span>{{ t('files.uploadFiles') }}</span></button>
+        <button :disabled="uploading" @click="browse(true); closeMenu()"><FolderUp :size="14" /><span>{{ t('files.uploadFolder') }}</span></button>
+        <a :href="api.archiveUrl(agentId, path)" :download="archiveName(path)" @click="closeMenu"><FolderArchive :size="14" /><span>{{ t('files.downloadFolder') }}</span></a>
+        <button :disabled="serveBusy || !available || !!servingFor(path)" @click="servePath(path)"><Globe :size="14" /><span>{{ servingFor(path) ? t('files.serveRunning') : t('files.serveHere') }}</span></button>
+      </template>
+      <template v-else-if="activeEntry">
+        <button @click="showInfo(activeEntry)"><Info :size="14" /><span>{{ t('files.info') }}</span></button>
+        <button @click="startInlineEdit('move', activeEntry)"><Pencil :size="14" /><span>{{ t('files.renameOrMove') }}</span></button>
+        <a v-if="activeEntry.kind === 'file'" :href="api.downloadUrl(agentId, activeEntry.path)" :download="activeEntry.name" @click="closeMenu"><Download :size="14" /><span>{{ t('files.download') }}</span></a>
+        <a v-else :href="api.archiveUrl(agentId, activeEntry.path)" :download="archiveName(activeEntry.path)" @click="closeMenu"><FolderArchive :size="14" /><span>{{ t('files.downloadFolder') }}</span></a>
+        <button v-if="activeEntry.kind === 'directory'" :disabled="serveBusy || !available || !!servingFor(activeEntry.path)" @click="servePath(activeEntry.path)"><Globe :size="14" /><span>{{ servingFor(activeEntry.path) ? t('files.serveRunning') : t('files.serve') }}</span></button>
+        <button class="danger" @click="openDeleteDialog(activeEntry)"><Trash2 :size="14" /><span>{{ t('common.delete') }}</span></button>
+      </template>
+    </ActionMenu>
 
     <AppDialog :open="dialog !== null" :title="t('files.deleteTitle')" :confirm-label="t('common.delete')" danger :busy="dialogBusy" :error="dialogError" @close="closeDialog" @confirm="submitDelete">
       <i18n-t keypath="files.deleteConfirm" scope="global" tag="p">
         <template #name><strong>{{ dialogEntry?.name }}</strong></template>
       </i18n-t>
     </AppDialog>
-    <AppDialog :open="infoEntry !== null" :title="infoEntry?.name || t('files.info')" @close="infoEntry = null">
-      <dl v-if="infoEntry" class="file-info">
-        <dt>{{ t('files.path') }}</dt><dd>{{ infoEntry.path }}</dd>
-        <dt>{{ t('files.type') }}</dt><dd>{{ t(infoEntry.kind === 'directory' ? 'common.kindDirectory' : 'common.kindFile') }}</dd>
-        <template v-if="infoEntry.kind === 'file'">
-          <dt>{{ t('files.size') }}</dt><dd>{{ formatSize(infoEntry.size) }}</dd>
-          <dt>{{ t('files.mediaType') }}</dt><dd>{{ infoEntry.media_type || t('files.unknown') }}</dd>
-        </template>
-        <dt>{{ t('files.modified') }}</dt><dd>{{ formatModified(infoEntry.modified_at) }}</dd>
-      </dl>
-    </AppDialog>
+    <FileInfoDialog :entry="infoEntry" @close="infoEntry = null" />
 
     <UploadNotice v-if="uploadNotice" v-bind="uploadNotice" @dismiss="uploadNotice = null" />
 

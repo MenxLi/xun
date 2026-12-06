@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { GitBranch, LoaderCircle, LogOut, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from 'lucide-vue-next'
+import ActionMenu from './ActionMenu.vue'
 import AppDialog from './AppDialog.vue'
 import ResizeHandle from './ResizeHandle.vue'
 import { logout } from '../api'
@@ -44,29 +45,20 @@ function setRenameInput(el: unknown, path: string) {
 const removing = ref<SessionInfo | null>(null)
 const logoutOpen = ref(false)
 const activeSession = ref<SessionInfo | null>(null)
-const menuPosition = ref({ top: '0px', left: '0px' })
+const menuAnchor = ref<HTMLElement | null>(null)
 
 function toggleMenu(session: SessionInfo, event: MouseEvent) {
   if (activeSession.value?.path === session.path) {
     closeMenu()
     return
   }
-  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
-  const margin = 6
-  const width = 176
-  const height = props.canFork ? 106 : 72
-  const top = rect.bottom + 4 + height <= window.innerHeight - margin
-    ? rect.bottom + 4
-    : rect.top - height - 4
-  menuPosition.value = {
-    top: `${Math.max(margin, Math.min(top, window.innerHeight - height - margin))}px`,
-    left: `${Math.max(margin, Math.min(rect.right - width, window.innerWidth - width - margin))}px`,
-  }
   activeSession.value = session
+  menuAnchor.value = event.currentTarget as HTMLElement
 }
 
 function closeMenu() {
   activeSession.value = null
+  menuAnchor.value = null
 }
 
 function confirmFork(session: SessionInfo) {
@@ -117,19 +109,10 @@ function resizeWidth(delta: number) {
   const max = Math.min(420, Math.max(180, window.innerWidth * 0.45))
   settings.sessionsWidth = clamp(settings.sessionsWidth + delta, 180, max)
 }
-
-onMounted(() => {
-  window.addEventListener('resize', closeMenu)
-  document.addEventListener('click', closeMenu)
-})
-onBeforeUnmount(() => {
-  window.removeEventListener('resize', closeMenu)
-  document.removeEventListener('click', closeMenu)
-})
 </script>
 
 <template>
-  <aside class="session-sidebar" :style="{ width: `${settings.sessionsWidth}px` }" @keydown.esc="closeMenu">
+  <aside class="session-sidebar" :style="{ width: `${settings.sessionsWidth}px` }">
     <ResizeHandle class="edge-right" orientation="horizontal" @drag="resizeWidth" @reset="settings.sessionsWidth = 216" />
     <header class="session-header">
       <div>
@@ -152,7 +135,7 @@ onBeforeUnmount(() => {
     </div>
 
     <div v-if="error" class="session-error">{{ error }}</div>
-    <nav class="session-list" :aria-label="t('sessions.title')" @scroll="closeMenu">
+    <nav class="session-list" :aria-label="t('sessions.title')">
       <div v-if="!visibleSessions.length" class="session-empty">{{ t('sessions.noSessionsFound') }}</div>
       <div
         v-for="session in visibleSessions"
@@ -197,13 +180,13 @@ onBeforeUnmount(() => {
       </button>
     </footer>
 
-    <Teleport to="body">
-      <div v-if="activeSession" class="action-menu" :style="menuPosition" @click.stop>
+    <ActionMenu :anchor="menuAnchor" @close="closeMenu">
+      <template v-if="activeSession">
         <button @click="beginRename(activeSession)"><Pencil :size="14" /><span>{{ t('sessions.renameSession') }}</span></button>
         <button v-if="canFork" :title="busy ? t('sessions.busyCannotFork') : undefined" :disabled="busy" @click="confirmFork(activeSession)"><GitBranch :size="14" /><span>{{ t('sessions.forkSession') }}</span></button>
         <button class="danger" :title="sessions.length === 1 ? t('sessions.lastCannotRemove') : undefined" :disabled="busy || sessions.length === 1" @click="confirmRemove(activeSession)"><Trash2 :size="14" /><span>{{ t('sessions.removeSession') }}</span></button>
-      </div>
-    </Teleport>
+      </template>
+    </ActionMenu>
 
     <AppDialog :open="removing !== null" :title="t('sessions.removeSession')" :confirm-label="t('common.remove')" danger :busy="busy" @close="removing = null" @confirm="remove">
       <i18n-t keypath="sessions.removeConfirm" scope="global" tag="p">

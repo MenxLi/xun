@@ -141,10 +141,16 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-
 .artifact-card.image { flex-direction: column; align-items: stretch; gap: 0; padding: 0; overflow: hidden; }
 .artifact-card.image .artifact-thumb { width: 100%; height: auto; aspect-ratio: 16 / 10; border-bottom: 1px solid var(--line); border-radius: 0; background: var(--panel); }
 .artifact-card.image .artifact-thumb img { object-fit: contain; }
-.artifact-card.image .artifact-meta { flex: 1; justify-content: flex-start; padding: 10px 12px; }
+.artifact-card.image .artifact-body { padding: 10px 12px; }
+.artifact-card.image .artifact-meta { justify-content: flex-start; }
+.artifact-body { min-width: 0; flex: 1; display: flex; align-items: center; gap: 8px; }
 .artifact-meta { min-width: 0; flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
 .artifact-name { overflow: hidden; color: var(--ink); font: 500 11.5px/1.45 'Fira Code', monospace; text-overflow: ellipsis; white-space: nowrap; }
 .artifact-sub { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--muted); font-size: 10.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.artifact-menu { width: 24px; height: 24px; flex: none; border-radius: 4px; opacity: 0; transition: opacity 120ms ease, background 120ms ease, color 120ms ease; }
+.artifact-card:hover .artifact-menu { opacity: .55; }
+.artifact-menu:hover, .artifact-menu:focus-visible, .artifact-menu.open { opacity: 1; }
+@media (hover: none) { .artifact-menu { opacity: .55; } }
 .stream-notice { min-height: 24px; margin: 0 0 22px; padding: 4px 8px 4px 6px; display: grid; grid-template-columns: 13px minmax(0, 1fr); align-items: start; gap: 6px; border-radius: 3px; color: var(--muted); background: color-mix(in srgb, var(--panel) 46%, transparent); transition: background .12s ease; }
 .stream-notice:hover { background: color-mix(in srgb, var(--panel) 68%, transparent); }
 .stream-notice > svg { width: 12px; height: 12px; margin-top: 2px; color: var(--muted); opacity: .72; }

@@ -1,14 +1,23 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { FileText, Folder } from 'lucide-vue-next'
-import { api } from '../api'
+import { useI18n } from 'vue-i18n'
+import { Download, FileText, Folder, FolderArchive, Info, MoreHorizontal } from 'lucide-vue-next'
+import ActionMenu from './ActionMenu.vue'
+import FileInfoDialog from './FileInfoDialog.vue'
+import { api, errorMessage } from '../api'
 import { asFileInfo, canThumb, previewKind } from '../preview'
-import type { ArtifactRef } from '../types'
+import type { ArtifactRef, PathInfo } from '../types'
+
+const { t } = useI18n()
 
 const props = defineProps<{ artifact: ArtifactRef; agentId: string; previewEnabled: boolean; big: boolean }>()
 const emit = defineEmits<{ activate: [] }>()
 
 const thumbFailed = ref(false)
+const menuAnchor = ref<HTMLElement | null>(null)
+const infoEntry = ref<PathInfo | null>(null)
+const infoError = ref('')
+let infoRequest = 0
 
 const isDir = computed(() => props.artifact.dir === true)
 const name = computed(() => props.artifact.path.split('/').pop() || props.artifact.path)
@@ -24,6 +33,31 @@ const sub = computed(() => {
   const parent = props.artifact.path.split('/').slice(0, -1).join('/')
   return parent ? `${parent}/` : ''
 })
+
+function toggleMenu(event: MouseEvent) {
+  menuAnchor.value = menuAnchor.value ? null : event.currentTarget as HTMLElement
+}
+
+async function showInfo() {
+  menuAnchor.value = null
+  const request = ++infoRequest
+  infoError.value = ''
+  try {
+    const info = await api.fileInfo(props.agentId, props.artifact.path)
+    if (request === infoRequest) infoEntry.value = info
+  } catch (reason) {
+    if (request === infoRequest) {
+      infoEntry.value = null
+      infoError.value = errorMessage(reason, t('files.inspectPathError'))
+    }
+  }
+}
+
+function closeInfo() {
+  infoRequest += 1
+  infoEntry.value = null
+  infoError.value = ''
+}
 
 // Plain left click: folders open in the file browser, previewable files open the
 // preview, anything else downloads; modifier and middle clicks keep native href.
@@ -66,9 +100,33 @@ async function onClick(event: MouseEvent) {
       <Folder v-else-if="isDir" :size="24" />
       <FileText v-else :size="24" />
     </span>
-    <span class="artifact-meta">
-      <code class="artifact-name">{{ name }}<template v-if="isDir">/</template></code>
-      <span v-if="sub" class="artifact-sub">{{ sub }}</span>
+    <span class="artifact-body">
+      <span class="artifact-meta">
+        <code class="artifact-name">{{ name }}<template v-if="isDir">/</template></code>
+        <span v-if="sub" class="artifact-sub">{{ sub }}</span>
+      </span>
+      <button
+        v-if="previewEnabled"
+        type="button"
+        class="artifact-menu icon-button"
+        :class="{ open: menuAnchor !== null }"
+        :title="t('files.fileActions')"
+        :aria-expanded="menuAnchor !== null"
+        @click.stop.prevent="toggleMenu"
+      >
+        <MoreHorizontal :size="14" />
+      </button>
     </span>
   </component>
+
+  <ActionMenu :anchor="menuAnchor" @close="menuAnchor = null">
+    <button type="button" @click="showInfo"><Info :size="14" /><span>{{ t('files.info') }}</span></button>
+    <a :href="href" :download="downloadName" @click="menuAnchor = null">
+      <FolderArchive v-if="isDir" :size="14" />
+      <Download v-else :size="14" />
+      <span>{{ t(isDir ? 'files.downloadFolder' : 'files.download') }}</span>
+    </a>
+  </ActionMenu>
+
+  <FileInfoDialog :entry="infoEntry" :error="infoError" :title="name" @close="closeInfo" />
 </template>
