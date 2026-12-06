@@ -247,8 +247,13 @@ function onEditorKeydown(event: KeyboardEvent) {
       </template>
     </template>
 
-    <!-- native viewers own scroll, zoom and search -->
-    <iframe v-else-if="usesNativeViewer(kind)" class="preview-document preview-pdf" :src="documentUrl" :title="t('preview.previewOf', { name: entry.name })" />
+    <!-- native viewer owns scroll, zoom and search -->
+    <iframe v-else-if="kind === 'pdf'" class="preview-document preview-pdf" :src="documentUrl" :title="t('preview.previewOf', { name: entry.name })" />
+
+    <div v-else-if="kind === 'video' || kind === 'audio'" class="preview-viewport media-stage" :class="{ 'audio-stage': kind === 'audio' }">
+      <div v-if="error" class="preview-error">{{ error }}</div>
+      <component v-else :is="kind" controls preload="metadata" :src="documentUrl" :title="t('preview.previewOf', { name: entry.name })" @error="error = t('preview.mediaError')"></component>
+    </div>
 
     <OfficePreview
       v-else-if="kind !== 'unsupported'"

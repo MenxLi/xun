@@ -451,6 +451,15 @@ class WebDisplayTest(unittest.TestCase):
         download = self.client.get("api/files/agent-1/download", params={"path": "blob.bin"})
         self.assertEqual(download.status_code, 200)
 
+        # audio/video stream inline with range support for player seeking
+        (self.root / "clip.mp4").write_bytes(b"\x00\x01\x02" * 100)
+        video = self.client.get("api/files/agent-1/content/clip.mp4")
+        self.assertEqual(video.status_code, 200)
+        self.assertEqual(video.headers["content-type"], "video/mp4")
+        ranged = self.client.get("api/files/agent-1/content/clip.mp4", headers={"Range": "bytes=0-2"})
+        self.assertEqual(ranged.status_code, 206)
+        self.assertEqual(ranged.headers["content-range"], "bytes 0-2/300")
+
     def test_office_preview_serves_original_bytes_read_only(self) -> None:
         for extension, media_type in {
             "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",

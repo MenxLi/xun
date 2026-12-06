@@ -215,6 +215,7 @@ export default {
     exitFullscreen: 'Exit fullscreen',
     closePreview: 'Close preview',
     imageError: 'Could not load image',
+    mediaError: 'Could not play media file',
     textError: 'Could not preview file',
     officeError: 'Could not preview Office document',
     fitWidth: 'Fit width',

@@ -300,6 +300,9 @@ def build_file_router(agent_getter: AgentGetter) -> APIRouter:
             if target.stat().st_size > MAX_PREVIEW_DOCUMENT_SIZE:
                 raise HTTPException(413, "Document is too large to preview")
             return FileResponse(target, media_type=media_type, headers=INLINE_SECURITY_HEADERS)
+        if media_type.startswith(("audio/", "video/")):
+            # streamed; media is inert, so no cap and no sandbox headers
+            return FileResponse(target, media_type=media_type)
         if media_type == "text/html":
             if target.stat().st_size > MAX_PREVIEW_DOCUMENT_SIZE:
                 raise HTTPException(413, "Document is too large to preview")

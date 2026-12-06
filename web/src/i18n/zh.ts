@@ -217,6 +217,7 @@ const zh: typeof en = {
     exitFullscreen: '退出全屏',
     closePreview: '关闭预览',
     imageError: '无法加载图片',
+    mediaError: '无法播放音视频',
     textError: '无法预览文件',
     officeError: '无法预览 Office 文档',
     fitWidth: '适应宽度',
