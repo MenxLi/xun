@@ -87,7 +87,10 @@ def default_commands() -> list[Command]:
         To edit configuration values, provide arguments in the format 'key.sub=value'.
         """
         if not args:
-            agent.display_info(agent.config.to_json_str())
+            cfg = agent.config.model_copy(deep=True)
+            if cfg.provider.openai_api_key:
+                cfg.provider.openai_api_key = "***"
+            agent.display_info(cfg.to_json_str())
             return
         
         config = agent.config.model_copy(deep=True)
@@ -102,6 +105,13 @@ def default_commands() -> list[Command]:
                 var = getattr(var, k)
             setattr(var, key_sp[-1], value)
             updated[key] = getattr(var, key_sp[-1])
+
+        # avoid sending the old API key to a different provider.
+        if agent.config.provider.openai_base_url != config.provider.openai_base_url and \
+            agent.config.provider.openai_api_key == config.provider.openai_api_key:
+            config.provider.openai_api_key = ""
+            updated["provider.openai_api_key"] = ""
+
         agent.config = config
         # NOTE: websocket_base_url were set at construction time,
         # but since we only use the completion endpoint, should be fine.
