@@ -21,7 +21,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-
 .session-header strong { display: block; margin-top: 2px; font-size: 13px; }
 .session-header-actions { display: flex; align-items: center; gap: 2px; }
 /* Standard properties only: setting scrollbar-color disables ::-webkit-scrollbar anyway. */
-.session-list { min-height: 0; flex: 1; padding: 6px; display: flex; flex-direction: column; gap: 1px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: transparent transparent; transition: scrollbar-color .2s ease; }
+.session-list { min-height: 0; flex: 1; padding: 2px 6px 6px; display: flex; flex-direction: column; gap: 1px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: transparent transparent; transition: scrollbar-color .2s ease; }
 .session-list:hover { scrollbar-color: var(--line-strong) transparent; }
 .session-row { position: relative; height: 32px; flex: none; display: flex; align-items: center; border-radius: 5px; color: var(--muted); transition: background .12s ease, color .12s ease; }
 .session-row:hover { background: var(--hover); color: var(--ink); }
@@ -40,7 +40,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-
 .session-row:hover .session-actions, .session-actions:focus-within, .session-actions.open { display: flex; }
 @media (hover: none) { .session-actions { display: flex; } }
 .session-error { margin: 6px 6px 0; padding: 5px 8px; border-radius: 4px; color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); font-size: 10px; line-height: 1.4; }
-.session-search { margin: 6px 6px 0; padding: 0 6px; height: 28px; flex: none; display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--input); color: var(--muted); transition: border-color .12s ease; }
+.session-search { margin: 6px 6px 4px; padding: 0 6px; height: 28px; flex: none; display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--input); color: var(--muted); transition: border-color .12s ease; }
 .session-search:focus-within { border-color: var(--accent); }
 .session-search input { min-width: 0; flex: 1; height: 100%; border: 0; outline: 0; background: none; color: var(--ink); font-size: 11.5px; }
 .session-search input::-webkit-search-cancel-button { display: none; }
