@@ -21,9 +21,10 @@ def framework_respond_with_ui(
 ) -> ConclusiveToolResult:
     """
     Deliver an interactive HTML UI as the final reply and end the turn.
-    Use this when a visual layout, chart, table, interactive picker, or form
-    serves the user better than plain Markdown; for ordinary text replies,
-    just end the turn without calling this tool.
+    Prefer this tool when an interactive or visual presentation improves
+    clarity or usability—such as comparisons, dashboards, charts, tables with
+    filtering/sorting, multi-option pickers, forms, timelines, or structured
+    reports. Skip it for brief conversational replies.
 
     Arguments:
     - `html`: self-contained HTML (may include inline `<style>`, `<script>`,
