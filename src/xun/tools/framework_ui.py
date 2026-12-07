@@ -37,6 +37,8 @@ def framework_respond_with_ui(
       form submissions).
     - `window.xun.draft(text)`: prefill the user's input box for review or
       editing before sending.
+    - `window.xun.openFile(path)`: open a workspace file (or folder ending
+      with `/`) in the host file preview panel.
 
     Theme CSS variables provided by the host:
     `--xun-bg`, `--xun-panel`, `--xun-fg`, `--xun-muted`, `--xun-border`,

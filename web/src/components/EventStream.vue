@@ -442,8 +442,10 @@ onBeforeUnmount(() => window.clearTimeout(copyTimer))
           <UiFrame
             v-if="uiPayloadOf(item.data)"
             :ui="uiPayloadOf(item.data)!"
+            :files-available="filesAvailable"
             @send="emit('genUiSend', $event)"
             @draft="emit('genUiDraft', $event)"
+            @open-file="(path, dir) => emit('previewArtifact', path, dir)"
           />
           <CollapsibleMessage v-else-if="item.data.name === 'ModelMessageEvent' && displayText(item.data)" :collapsible="!!selectedAgentId && item.data.agent.identifier !== selectedAgentId">
             <MarkdownText :content="displayText(item.data)" :enabled="markdown" />

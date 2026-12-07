@@ -5,8 +5,8 @@ import { Code2, LayoutPanelTop, Maximize2, Minimize2 } from 'lucide-vue-next'
 import { useSettingsStore } from '../stores/settings'
 import type { UiPayload } from '../types'
 
-const props = defineProps<{ ui: UiPayload }>()
-const emit = defineEmits<{ send: [text: string]; draft: [text: string] }>()
+const props = defineProps<{ ui: UiPayload; filesAvailable: boolean }>()
+const emit = defineEmits<{ send: [text: string]; draft: [text: string]; openFile: [path: string, dir: boolean] }>()
 
 const { t } = useI18n()
 const settings = useSettingsStore()
@@ -21,6 +21,14 @@ const height = ref(240)
 const showSource = ref(false)
 const expanded = ref(false)
 let lastSentAt = 0
+
+function normalizeWorkspacePath(raw: string): string | null {
+  let decoded = raw
+  try { decoded = decodeURIComponent(raw) } catch { /* keep raw */ }
+  const trimmed = decoded.replace(/^(\.\/)+|^\/+|\/+$/g, '')
+  if (!trimmed || trimmed.split('/').some(part => !part || part === '.' || part === '..')) return null
+  return trimmed
+}
 
 function readThemeVars(): Record<string, string> {
   const style = getComputedStyle(document.documentElement)
@@ -63,6 +71,10 @@ button, input, select, textarea { font: inherit; }
     draft: function (text) {
       if (typeof text !== 'string') return;
       parent.postMessage({ type: 'xun:draft', text: text }, '*');
+    },
+    openFile: function (path) {
+      if (typeof path !== 'string' || !path.trim()) return;
+      parent.postMessage({ type: 'xun:openFile', path: path.trim() }, '*');
     }
   });
   function reportHeight() {
@@ -143,6 +155,14 @@ function onMessage(event: MessageEvent) {
     emit('send', text)
   } else if (data.type === 'xun:draft' && typeof data.text === 'string') {
     emit('draft', data.text.slice(0, MAX_SEND_CHARS))
+  } else if (data.type === 'xun:openFile' && typeof data.path === 'string' && props.filesAvailable) {
+    const raw = data.path.trim()
+    const isDir = raw.endsWith('/')
+    const clean = normalizeWorkspacePath(raw)
+    if (clean) {
+      expanded.value = false
+      emit('openFile', clean, isDir)
+    }
   }
 }
 
