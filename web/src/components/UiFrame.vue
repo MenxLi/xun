@@ -52,8 +52,8 @@ function buildBootstrap(): string {
     .join(' ')
   return `<style id="xun-host-theme">
 :root { ${cssVars} font-family: system-ui, -apple-system, sans-serif; font-size: 13px; line-height: 1.5; }
-html { margin: 0; padding: 0; background: var(--xun-bg); color: var(--xun-fg); box-sizing: border-box; }
-body { margin: 0; padding: 12px; background: transparent; color: inherit; }
+html { margin: 0; padding: 0; background: transparent; color: var(--xun-fg); box-sizing: border-box; scrollbar-width: thin; }
+body { margin: 0; padding: 2px 0; background: transparent; color: inherit; }
 *, *::before, *::after { box-sizing: inherit; }
 h1, h2, h3, h4 { margin: 0 0 8px; line-height: 1.3; }
 h1 { font-size: 1.35em; } h2 { font-size: 1.18em; } h3 { font-size: 1.05em; }
@@ -80,7 +80,7 @@ button, input, select, textarea { font: inherit; }
   function reportHeight() {
     var body = document.body;
     if (!body) return;
-    var h = Math.max(body.offsetHeight, body.scrollHeight);
+    var h = Math.max(body.getBoundingClientRect().height, body.scrollHeight);
     if (h > 0) parent.postMessage({ type: 'xun:resize', height: Math.ceil(h) }, '*');
   }
   function showError(msg) {

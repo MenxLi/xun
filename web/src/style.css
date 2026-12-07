@@ -283,19 +283,21 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-
 .command-result, .tools-result, .extensions-result, .history-result, .html-info-result { margin: 0 0 22px; border: 1px solid var(--line); border-radius: 6px; background: color-mix(in srgb, var(--paper) 72%, transparent); overflow: hidden; }
 .command-result > header, .tools-result > header, .extensions-result > header, .history-result > header, .html-info-result > header { height: 38px; padding: 0 12px; display: flex; align-items: center; gap: 7px; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 700; }
 .html-info-result > .html-content { padding: 10px 12px; font-size: 13px; }
-.ui-frame { margin-top: 6px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); overflow: hidden; display: flex; flex-direction: column; }
-.ui-frame.expanded { position: fixed; inset: 16px; margin: 0; z-index: 110; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .42), 0 20px 60px var(--shadow); }
-.ui-frame-header { height: 34px; padding: 0 6px 0 11px; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--line); background: var(--panel); }
-.ui-frame-title { min-width: 0; display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-size: 11.5px; font-weight: 600; }
-.ui-frame-title svg { flex: none; color: var(--accent); }
+.ui-frame { margin-top: 4px; display: flex; flex-direction: column; }
+.ui-frame.expanded { position: fixed; inset: 16px; margin: 0; z-index: 110; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); overflow: hidden; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .42), 0 20px 60px var(--shadow); }
+.ui-frame-header { height: 24px; padding: 0; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.ui-frame.expanded .ui-frame-header { height: 34px; margin-bottom: 0; padding: 0 8px 0 12px; border-bottom: 1px solid var(--line); }
+.ui-frame-title { min-width: 0; display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 11px; font-weight: 500; opacity: .78; }
+.ui-frame-title svg { flex: none; color: var(--muted); }
 .ui-frame-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ui-frame-actions { flex: none; display: inline-flex; align-items: center; gap: 2px; }
-.ui-frame-actions .icon-button { width: 24px; height: 24px; border-radius: 4px; }
+.ui-frame-actions { flex: none; display: inline-flex; align-items: center; gap: 2px; opacity: .55; transition: opacity .15s ease; }
+.ui-frame:hover .ui-frame-actions, .ui-frame:focus-within .ui-frame-actions, .ui-frame.expanded .ui-frame-actions { opacity: 1; }
+.ui-frame-actions .icon-button { width: 22px; height: 22px; border-radius: 4px; }
 .ui-frame-actions .icon-button.active { color: var(--accent-dark); background: var(--accent-soft); }
-.ui-frame-view { display: block; width: 100%; border: 0; background: var(--paper); }
-.ui-frame.expanded .ui-frame-view { flex: 1; height: 100%; }
-.ui-frame-source { margin: 0; padding: 12px; max-height: 480px; overflow: auto; background: var(--code); color: var(--code-ink); font: 11.5px/1.55 'Fira Code', monospace; white-space: pre-wrap; word-break: break-word; }
-.ui-frame.expanded .ui-frame-source { flex: 1; max-height: none; }
+.ui-frame-view { display: block; width: 100%; border: 0; background: transparent; }
+.ui-frame.expanded .ui-frame-view { flex: 1; height: 100%; padding: 12px 14px; }
+.ui-frame-source { margin: 0; padding: 12px; max-height: 480px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--code); color: var(--code-ink); font: 11.5px/1.55 'Fira Code', monospace; white-space: pre-wrap; word-break: break-word; }
+.ui-frame.expanded .ui-frame-source { flex: 1; max-height: none; border: 0; border-radius: 0; }
 .tools-result > header span, .extensions-result > header span { margin-left: auto; color: var(--muted); font: 9px/1 'Fira Code', monospace; }
 .command-line { min-height: 38px; padding: 8px 12px; display: grid; grid-template-columns: 130px 1fr; gap: 12px; border-bottom: 1px solid var(--line); font-size: 11px; }
 .command-line:last-child { border-bottom: 0; }
