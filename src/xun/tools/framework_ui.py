@@ -45,6 +45,8 @@ def framework_respond_with_ui(
     Theme CSS variables provided by the host:
     `--xun-bg`, `--xun-panel`, `--xun-fg`, `--xun-muted`, `--xun-border`,
     `--xun-accent`, `--xun-danger`.
+    Keep layout compact and proportionate to an inline chat message—avoid
+    oversized padding, hero-style spacing, or `min-height: 100vh`.
 
     When calling this tool, DO NOT repeat the reply in your message body.
     """
