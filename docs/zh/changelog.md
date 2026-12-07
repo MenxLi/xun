@@ -4,28 +4,31 @@
 
 ### 核心
 
-- 新增终结工具 `respond_with_artifacts`，可结束执行并返回产物。
-- 显示层新增作用域事件过滤器 `event_filter`：作用域内事件经由 `ev -> Optional[ev]` 链式改写，返回 `None` 则静默丢弃。
 - 显示事件封装新增 `meta` 字段，可对任意事件做显示侧注记。
-- 移除 `Agent.info` / `warning` / `error` 兼容别名，统一使用 `display_info` / `display_warning` / `display_error`。
+- 新增内置工具返回类型 `ConclusiveToolResult`：可结束执行的终结结果并附 `meta` 给显示层。
+- 显示层新增作用域事件过滤器 `event_filter`：作用域内事件经由 `ev -> Optional[ev]` 链式改写，返回 `None` 则静默丢弃。
+- 会话压缩：`keep_recent` 支持整数或 [0, 1] 比例，自动压缩的摘要保留量默认改为保留 30%。
 
 ### Web 服务与前端
 
-- 会话休眠（lazy residency）：持久会话空闲时释放显示与事件存储、进入 offline 状态，再次访问自动唤醒重建。驻留策略支持同时限制唤醒数量与空闲超时。
+- 会话休眠（lazy residency）：持久会话空闲时释放显示与事件存储，再次访问自动唤醒重建。
 - 支持分叉（fork）Web 会话：从现有会话复制出一份新会话，仅持久会话可用。
-- 前端 Office 文档预览：docx / xlsx / pptx 内联预览；PDF 改用浏览器内置查看器。
-- 侧边栏会话列表不再压缩行高，滚动条自动隐藏。
-- 文件浏览器宽度上限提高。
+- 前端 Office 文档预览：docx / xlsx / pptx 内联预览；PDF 改用浏览器内置查看器；新增音视频预览。
+- 产物卡片新增信息对话框与操作菜单；侧边栏不再压缩行高，滚动条自动隐藏；文件浏览器宽度上限提高；消息与界面动效优化。
+- 侧边栏会话列表支持搜索标题。
 
-### 扩展
+### 工具和命令
 
-- 新增图像生成扩展 `im_gen`：基于 vllm-omni 服务（OpenAI 兼容接口）的文生图与图像编辑。
+- 新增终结工具 `respond_with_artifacts`，可结束执行并返回产物。
+- 移除 diagnostic 工具集：语法 / lint 等只读检查命令改由命令允许列表放行。
+- `/config` 显示配置时隐藏 API key；切换 `openai_base_url` 时自动清空旧 API key。
 
 ### API 变更
 
-- 工具结果新增 `ConclusiveToolResult`：可结束执行的终结结果，`content` 返回文字给调用方，`meta` 以纯 JSON 挂在 `DisplayEvent` 包装层透传，显示层自行解析。
+- 会话累计 token 数由 `ModelMessageEvent` 移至封装层 `AgentInfo.total_tokens`。
 - `WebSession` 协议扩展：新增 `display_or_none()`（探看不唤醒）、`offload()`（休眠）、`fork()`（以新 id 复制会话）。
-- `WebDisplayService` 新增 `residency`（`Residency(max_awake, idle_timeout)`）与 `can_fork` 参数；`mount()` 简化，服务侧统一接管会话生命周期。
+- `WebDisplayService` 新增 `residency` 与 `can_fork` 参数；`mount()` 简化，服务侧统一接管会话生命周期。
+- 移除 `Agent.info` / `warning` / `error` 兼容别名，统一使用 `display_info` / `display_warning` / `display_error`。
 
 ## 1.5.2
 
