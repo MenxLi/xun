@@ -21,6 +21,7 @@ from .core.workspace import Workspace
 from .session import (AgentStore, Instruction, DurableSession, execute_instruction,
                      input_to_instruction, parse_message_input, register_default_commands)
 from .tools.common import default_tool_commands
+from .tools.framework_ui import expose_ui_tools
 from .supervisor.runtime import copy_directory, start_attached
 from .core.util import CONTAINER_ENV_PATTERNS, resolve_environment, parse_env_option
 
@@ -130,7 +131,7 @@ def _durable_session(
     display = _web_display_factory(events)
     agents = []
     for store in stores or [None]:
-        agent = setup_agent(default_tools=True, default_commands=True, display=display, init=False)
+        agent = setup_agent(tools=expose_ui_tools(), default_tools=True, default_commands=True, display=display, init=False)
         if store is not None:
             store.load(agent)
         agents.append(agent)
@@ -145,7 +146,7 @@ def _new_session(workdir: Path | None) -> WebSession:
     """One service session: ephemeral under a fixed workdir, durable otherwise."""
     if workdir is not None:
         display = _web_display_factory()
-        agent = setup_agent(default_tools=True, default_commands=True, display=display, workdir=workdir)
+        agent = setup_agent(tools=expose_ui_tools(), default_tools=True, default_commands=True, display=display, workdir=workdir)
         return SimpleSession(f"/{secrets.token_hex(6)}", display, release=agent.finalize)
     return _durable_new()
 

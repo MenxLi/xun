@@ -63,6 +63,11 @@ export interface ArtifactRef {
   note?: string
 }
 
+export interface UiPayload {
+  html: string
+  title?: string
+}
+
 export type DisplayEvent =
   | EventEnvelope<'AgentBindEvent', Record<string, never>>
   | EventEnvelope<'AgentUnbindEvent', Record<string, never>>
@@ -93,6 +98,17 @@ export function artifactRefsOf(event: ModelMessageDisplayEvent): ArtifactRef[] {
   if (!Array.isArray(refs)) return []
   return refs.filter((ref): ref is ArtifactRef =>
     typeof ref === 'object' && ref !== null && typeof (ref as ArtifactRef).path === 'string')
+}
+
+// Interactive HTML UI attached by respond_with_ui to the closing message's meta.
+export function uiPayloadOf(event: DisplayEvent): UiPayload | null {
+  if (event.name !== 'ModelMessageEvent') return null
+  const ui = event.meta?.ui
+  if (typeof ui !== 'object' || ui === null) return null
+  const html = (ui as UiPayload).html
+  if (typeof html !== 'string' || !html.trim()) return null
+  const title = (ui as UiPayload).title
+  return typeof title === 'string' && title.trim() ? { html, title: title.trim() } : { html }
 }
 export type ConfirmDisplayEvent = Extract<DisplayEvent, { name: 'ConfirmEvent' }>
 

@@ -250,6 +250,13 @@ const zh: typeof en = {
     filesCount: '{n} 个文件',
     dismiss: '关闭上传状态',
   },
+  ui: {
+    defaultTitle: '交互界面',
+    showSource: '查看 HTML 源码',
+    hideSource: '查看渲染界面',
+    expand: '全屏展开',
+    collapse: '退出全屏',
+  },
   errors: {
     requestFailed: '请求失败（{status}）',
     couldNotRead: '无法读取 {name}',

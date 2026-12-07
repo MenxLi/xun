@@ -7,10 +7,11 @@ from tempfile import TemporaryDirectory
 from typing import cast
 from unittest.mock import Mock, patch
 
-from xun import AgentState, NullDisplay
+from xun import AgentState, ConclusiveToolResult, NullDisplay
 from xun.displays import SimpleSession
-from xun.entrypoint import main_container, main_serve, web_session, _new_session
+from xun.entrypoint import main_container, main_serve, setup_agent, web_session, _new_session
 from xun.session import DurableSession
+from xun.tools.framework_ui import expose_ui_tools, framework_respond_with_ui
 
 
 class _Workspace:
@@ -267,6 +268,33 @@ class EntrypointCliTest(unittest.TestCase):
         )
         self.assertEqual(options["working_dir"], "/workspace")
         self.assertEqual(options["command"], ["xuns", ".", "--host", "0.0.0.0"])
+
+
+class UiToolTest(unittest.TestCase):
+    def test_respond_with_ui_returns_conclusive_meta(self) -> None:
+        res = framework_respond_with_ui("<div>hi</div>", title="Demo")
+        self.assertIsInstance(res, ConclusiveToolResult)
+        self.assertEqual(res.content, "Demo")
+        self.assertEqual(res.meta, {"ui": {"html": "<div>hi</div>", "title": "Demo"}})
+
+        untitled = framework_respond_with_ui("<p>plain</p>")
+        self.assertEqual(untitled.content, "[UI]")
+        self.assertEqual(untitled.meta, {"ui": {"html": "<p>plain</p>", "title": ""}})
+
+        with self.assertRaises(ValueError):
+            framework_respond_with_ui("   ")
+
+    def test_ui_tool_is_registered_only_for_web_sessions(self) -> None:
+        cli_agent = setup_agent(default_tools=True, display=NullDisplay(), init=False)
+        self.assertNotIn("respond_with_ui", [t.name for t in cli_agent.toolbox.list_tools()])
+
+        with TemporaryDirectory() as directory:
+            session = _new_session(Path(directory))
+            self.addCleanup(session.close)
+            display = session.display_or_wake()
+            web_agent = next(iter(display._agents.values()))
+            self.assertIn("respond_with_ui", [t.name for t in web_agent.toolbox.list_tools()])
+            self.assertEqual(expose_ui_tools(), [framework_respond_with_ui])
 
 
 if __name__ == "__main__":
