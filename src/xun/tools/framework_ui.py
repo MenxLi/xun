@@ -28,8 +28,9 @@ def framework_respond_with_ui(
 
     Arguments:
     - `html`: self-contained HTML (may include inline `<style>`, `<script>`,
-      and external CDN `<script>`/`<link>` tags). Rendered in a sandboxed
-      iframe isolated from the host page.
+      and external CDN `<script>`/`<link>` tags). Rendered inline in the chat
+      stream inside a sandboxed iframe; use normal flow layout and avoid
+      page-centering wrappers unless centering is intentional.
     - `title`: optional short header title for the UI card.
 
     Host bridge available inside the iframe:
