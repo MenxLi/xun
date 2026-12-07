@@ -192,6 +192,11 @@ function onEditorKeydown(event: KeyboardEvent) {
     <ResizeHandle v-if="!fullscreen" orientation="vertical" @drag="delta => emit('resize', delta)" />
     <header>
       <span>{{ entry.path }}<i v-if="dirty" class="dirty-mark" :title="t('preview.unsaved')"></i></span>
+      <div v-if="kind !== 'unsupported' && !usesNativeViewer(kind)" class="render-toggle preview-zoom-toggle" role="group" :aria-label="t('preview.zoom')">
+        <button class="icon-button" :title="t('preview.zoomOut')" :disabled="zoom <= 25" @click="zoom = Math.max(25, zoom - 25)"><ZoomOut :size="14" /></button>
+        <button class="zoom-reset" :title="t('preview.resetZoom')" @click="zoom = 100">{{ zoom }}%</button>
+        <button class="icon-button" :title="t('preview.zoomIn')" :disabled="zoom >= 400" @click="zoom = Math.min(400, zoom + 25)"><ZoomIn :size="14" /></button>
+      </div>
       <div class="preview-actions">
         <div v-if="kind === 'text' && !error" class="render-toggle" role="group" :aria-label="t('preview.view')">
           <button v-if="render" :class="{ active: view === 'render' }" :title="t('preview.render')" :aria-pressed="view === 'render'" @click="view = 'render'">
@@ -222,12 +227,6 @@ function onEditorKeydown(event: KeyboardEvent) {
         <button class="icon-button" :title="t('preview.closePreview')" @click="emit('close')"><X :size="15" /></button>
       </div>
     </header>
-
-    <div v-if="kind !== 'unsupported' && !usesNativeViewer(kind)" class="preview-zoom" role="group" :aria-label="t('preview.zoom')">
-      <button class="icon-button" :title="t('preview.zoomOut')" :disabled="zoom <= 25" @click="zoom = Math.max(25, zoom - 25)"><ZoomOut :size="14" /></button>
-      <button class="zoom-reset" :title="t('preview.resetZoom')" @click="zoom = 100">{{ zoom }}%</button>
-      <button class="icon-button" :title="t('preview.zoomIn')" :disabled="zoom >= 400" @click="zoom = Math.min(400, zoom + 25)"><ZoomIn :size="14" /></button>
-    </div>
 
     <template v-if="kind === 'image'">
       <PreviewViewport v-show="!error" :zoom="zoom">
