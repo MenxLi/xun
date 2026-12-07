@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { BookOpenText, CodeXml, FileQuestion, Maximize2, Minimize2, Pencil, RotateCcw, Save, X, ZoomIn, ZoomOut } from 'lucide-vue-next'
+import { BookOpenText, CodeXml, FileQuestion, Maximize2, Minimize2, Pencil, RefreshCw, RotateCcw, Save, X, ZoomIn, ZoomOut } from 'lucide-vue-next'
 import ResizeHandle from './ResizeHandle.vue'
 import MarkdownText from './MarkdownText.vue'
 import OfficePreview from './office/OfficePreview.vue'
@@ -31,6 +31,7 @@ const text = ref('')
 const buffer = ref('')
 const loading = ref(false)
 const error = ref('')
+const refreshing = ref(false)
 const fullscreen = ref(false)
 const zoom = ref(100)
 const view = ref<PreviewView>('render')
@@ -150,6 +151,22 @@ async function reload() {
   }
 }
 
+// non-text kinds only refetch metadata so ?v= busts the iframe/media cache
+async function refresh() {
+  if (refreshing.value) return
+  refreshing.value = true
+  try {
+    if (kind.value === 'text') await reload()
+    else {
+      const info = await api.fileInfo(props.agentId, props.entry.path)
+      savedAt.value = info.modified_at
+      emit('changed', { path: info.path, size: info.size ?? 0, modified_at: info.modified_at })
+    }
+  } finally {
+    refreshing.value = false
+  }
+}
+
 function discard() {
   buffer.value = text.value
   saveError.value = ''
@@ -195,6 +212,9 @@ function onEditorKeydown(event: KeyboardEvent) {
             <RotateCcw :size="14" />
           </button>
         </template>
+        <button v-if="view !== 'edit'" class="icon-button" :title="t('preview.reloadFile')" :disabled="loading || refreshing" @click="refresh">
+          <RefreshCw :size="14" :class="{ spinning: refreshing }" />
+        </button>
         <button class="icon-button" :title="fullscreen ? t('preview.exitFullscreen') : t('preview.fullscreen')" :aria-pressed="fullscreen" @click="fullscreen = !fullscreen">
           <Minimize2 v-if="fullscreen" :size="14" />
           <Maximize2 v-else :size="14" />
