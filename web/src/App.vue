@@ -577,6 +577,37 @@ async function submit() {
   }
 }
 
+async function sendFromGenUi(raw: string) {
+  const value = raw.trim()
+  if (!value || !connected.value || !selectedAgentId.value) return
+  const agentId = selectedAgentId.value
+  const sessionPath = currentSessionPath.value
+  sendError.value = ''
+  if (selectedAgentRunning.value) {
+    if (steeringSending.value) return
+    steeringSending.value = true
+    try {
+      const { key } = await api.addSteering(agentId, { content: value, images: [] })
+      if (currentSessionPath.value !== sessionPath) return
+      if (key) steering.value = [...steering.value, { key, content: value, images: [], agentId }]
+      else await refreshSteering()
+    } catch (error) {
+      if (currentSessionPath.value === sessionPath) {
+        sendError.value = error instanceof Error ? error.message : t('steering.sendError')
+      }
+    } finally {
+      if (currentSessionPath.value === sessionPath) steeringSending.value = false
+    }
+    return
+  }
+  const payload = { type: 'message' as const, client_id: crypto.randomUUID(), agent_id: agentId, content: value, images: [] as ImageDescriptor[] }
+  if (send(payload)) stream.value?.anchor()
+}
+
+function draftFromGenUi(text: string) {
+  input.value = text
+}
+
 function cancelExecution() {
   const agentId = selectedAgentId.value
   if (!agentId || selectedAgentCancelling.value || !send({ type: 'cancel', agent_id: agentId })) return
@@ -779,7 +810,7 @@ onBeforeUnmount(() => {
 
       <div class="stream-wrap">
       <StickyScroll :key="currentSessionPath" ref="stream" :size="streamSize">
-        <EventStream v-if="streamEvents.length" :key="streamViewKey" :events="streamEvents" :markdown="settings.markdown" :running-agents="runningAgents" :selected-agent-id="selectedAgentId" :files-available="exposeFiles === true" @preview-artifact="openArtifact" />
+        <EventStream v-if="streamEvents.length" :key="streamViewKey" :events="streamEvents" :markdown="settings.markdown" :running-agents="runningAgents" :selected-agent-id="selectedAgentId" :files-available="exposeFiles === true" @preview-artifact="openArtifact" @gen-ui-send="sendFromGenUi" @gen-ui-draft="draftFromGenUi" />
         <div v-if="visiblePrompts.length || visibleSteering.length" class="prompt-stream">
           <PromptCard
             v-for="prompt in visiblePrompts"

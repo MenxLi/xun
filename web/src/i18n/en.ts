@@ -248,6 +248,13 @@ export default {
     filesCount: '{n} file | {n} files',
     dismiss: 'Dismiss upload status',
   },
+  ui: {
+    defaultTitle: 'Interactive UI',
+    showSource: 'View HTML source',
+    hideSource: 'Show rendered UI',
+    expand: 'Expand',
+    collapse: 'Exit fullscreen',
+  },
   errors: {
     requestFailed: 'Request failed ({status})',
     couldNotRead: 'Could not read {name}',

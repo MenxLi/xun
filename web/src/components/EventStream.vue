@@ -9,14 +9,15 @@ import ToolCalls from './ToolCalls.vue'
 import ConfirmPill from './ConfirmPill.vue'
 import ActivityPreview from './ActivityPreview.vue'
 import ArtifactRefCard from './ArtifactRefCard.vue'
+import UiFrame from './UiFrame.vue'
 import { eventTime, formatTokens, fullEventTime } from '../api'
 import { copyText } from '../clipboard'
-import { artifactRefsOf } from '../types'
+import { artifactRefsOf, uiPayloadOf } from '../types'
 import { canThumb } from '../preview'
 import type { AgentInfo, ConfirmDisplayEvent, DisplayEvent, ModelMessageDisplayEvent, ToolCallDisplayEvent, ToolItem } from '../types'
 
 const props = defineProps<{ events: DisplayEvent[]; markdown: boolean; runningAgents: Set<string>; selectedAgentId: string; filesAvailable: boolean }>()
-const emit = defineEmits<{ previewArtifact: [path: string, dir: boolean] }>()
+const emit = defineEmits<{ previewArtifact: [path: string, dir: boolean]; genUiSend: [text: string]; genUiDraft: [text: string] }>()
 const { t } = useI18n()
 
 type TurnStep =
@@ -97,8 +98,8 @@ const items = computed<StreamItem[]>(() => {
     } else if (data.name === 'ModelWorkingEvent') {
       const current = ensureActivity(data, index)
       current.last = data
-    } else if (data.name === 'ModelMessageEvent' && (data.span.parent !== null || !data.payload.content.trim())) {
-      const hasContent = !!data.payload.content.trim()
+    } else if (data.name === 'ModelMessageEvent' && (data.span.parent !== null || (!data.payload.content.trim() && !uiPayloadOf(data)))) {
+      const hasContent = !!data.payload.content.trim() || !!uiPayloadOf(data)
       if (data.payload.reasoning?.trim()) {
         const current = ensureActivity(data, index)
         current.last = data
@@ -249,7 +250,7 @@ const copiedKey = ref('')
 let copyTimer = 0
 
 async function copyMessage(key: string, event: DisplayEvent) {
-  await copyText(displayText(event))
+  await copyText(uiPayloadOf(event)?.html ?? displayText(event))
   copiedKey.value = key
   window.clearTimeout(copyTimer)
   copyTimer = window.setTimeout(() => { copiedKey.value = '' }, 1600)
@@ -438,7 +439,15 @@ onBeforeUnmount(() => window.clearTimeout(copyTimer))
             <summary><ChevronRight :size="11" class="chevron" />{{ t('stream.reasoning') }}</summary>
             <MarkdownText :content="item.data.payload.reasoning" :enabled="markdown" />
           </details>
-          <CollapsibleMessage v-if="item.data.name === 'ModelMessageEvent' && displayText(item.data)" :collapsible="!!selectedAgentId && item.data.agent.identifier !== selectedAgentId">
+          <UiFrame
+            v-if="uiPayloadOf(item.data)"
+            :ui="uiPayloadOf(item.data)!"
+            :files-available="filesAvailable"
+            @send="emit('genUiSend', $event)"
+            @draft="emit('genUiDraft', $event)"
+            @open-file="(path, dir) => emit('previewArtifact', path, dir)"
+          />
+          <CollapsibleMessage v-else-if="item.data.name === 'ModelMessageEvent' && displayText(item.data)" :collapsible="!!selectedAgentId && item.data.agent.identifier !== selectedAgentId">
             <MarkdownText :content="displayText(item.data)" :enabled="markdown" />
           </CollapsibleMessage>
           <MarkdownText v-else-if="displayText(item.data)" :content="displayText(item.data)" :enabled="markdown" :plain="isPlainTextEvent(item.data)" />
