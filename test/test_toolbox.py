@@ -8,7 +8,7 @@ from xun.core.toolbox import ToolBox
 from xun.core.toolcall import ToolCallContext
 from xun.core.types import ConclusiveToolResult
 from xun.core.workspace import Workspace
-from xun.tools.framework import framework_respond_with_artifacts
+from xun.tools.framework_ui import framework_respond_with_artifacts
 
 
 class RespondToolTest(unittest.TestCase):

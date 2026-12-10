@@ -11,7 +11,11 @@ from xun import AgentState, ConclusiveToolResult, NullDisplay
 from xun.displays import SimpleSession
 from xun.entrypoint import main_container, main_serve, setup_agent, web_session, _new_session
 from xun.session import DurableSession
-from xun.tools.framework_ui import expose_ui_tools, framework_respond_with_ui
+from xun.tools.framework_ui import (
+    expose_ui_tools,
+    framework_respond_with_artifacts,
+    framework_respond_with_ui,
+)
 
 
 class _Workspace:
@@ -284,17 +288,20 @@ class UiToolTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             framework_respond_with_ui("   ")
 
-    def test_ui_tool_is_registered_only_for_web_sessions(self) -> None:
-        cli_agent = setup_agent(default_tools=True, display=NullDisplay(), init=False)
-        self.assertNotIn("respond_with_ui", [t.name for t in cli_agent.toolbox.list_tools()])
+    def test_ui_tools_are_registered_only_for_web_sessions(self) -> None:
+        cli_tools = [t.name for t in setup_agent(default_tools=True, display=NullDisplay(), init=False).toolbox.list_tools()]
+        self.assertNotIn("respond_with_ui", cli_tools)
+        self.assertNotIn("respond_with_artifacts", cli_tools)
 
         with TemporaryDirectory() as directory:
             session = _new_session(Path(directory))
             self.addCleanup(session.close)
             display = session.display_or_wake()
             web_agent = next(iter(display._agents.values()))
-            self.assertIn("respond_with_ui", [t.name for t in web_agent.toolbox.list_tools()])
-            self.assertEqual(expose_ui_tools(), [framework_respond_with_ui])
+            web_tools = [t.name for t in web_agent.toolbox.list_tools()]
+            self.assertIn("respond_with_ui", web_tools)
+            self.assertIn("respond_with_artifacts", web_tools)
+            self.assertEqual(expose_ui_tools(), [framework_respond_with_ui, framework_respond_with_artifacts])
 
 
 if __name__ == "__main__":
