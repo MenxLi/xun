@@ -42,6 +42,7 @@ One tool per operation; required parameters are enforced by the tool schema.
 | `lires_delete_document` | Delete an entry's document. Asks for confirmation. |
 | `lires_download_document` | Download an entry's document to a local file. |
 | `lires_set_note` | Replace an entry's markdown note; overwriting a non-empty note asks for confirmation. To append: get first, then set the combined content. |
+| `lires_set_abstract` | Replace an entry's abstract (usually AI-generated); overwriting a non-empty one asks for confirmation. |
 | `lires_list_misc` | List an entry's misc files with their `./misc/<fname>` note references. |
 | `lires_upload_misc` | Upload a local file as a misc file; returns the stored `fname` and `ref`. Never confirms. |
 | `lires_read_misc` | Read the text content of a text-like misc file. |
@@ -49,19 +50,30 @@ One tool per operation; required parameters are enforced by the tool schema.
 | `lires_delete_misc` | Delete a misc file. Asks for confirmation. |
 | `lires_list_tags` | List all tags (read-only). There is no global tag management; tags change only per entry via `lires_update_entry`. |
 
-## Notes referencing misc files
+## Links in notes
 
-Misc files are stored server-side under a generated name (`<random8><ext>`).
-A note references a misc file **of the same entry** with the relative path:
+The web UI preprocesses every note before rendering it (md-editor-v3 / markdown-it):
 
-```
-./misc/<fname>
-```
+- `./misc/<fname>` — rewritten to this entry's misc file URL
+  (`{server}/misc/<uuid>?...&fname=<fname>`), usable in image or link position:
+  `![fig](./misc/ab12cd34.png)`, `[data](./misc/8da66590.csv)`. Misc files are
+  stored under server-assigned names; `lires_upload_misc` returns the ready `ref`
+  and `lires_list_misc` shows all of them — never guess a name. Deleting a misc
+  file breaks notes referencing it, so it asks for confirmation.
+- `${doc}#<fragment>` — rewritten to the entry's own document URL, e.g.
+  `[pdf](${doc}#page=3)`.
+- Everything else is standard markdown with absolute http(s) URLs (bare URLs
+  auto-link). Any other relative path is **not** resolved — avoid it.
+- A leading YAML front-matter block (`--- ... ---`) is stripped from the body.
+  Its `links` key — a mapping of label to absolute URL — is rendered as a LINKS
+  panel by the web UI; other keys show as plain text:
 
-For example `![fig](./misc/ab12cd34.png)` or `[data](./misc/8da66590.csv)`.
-`lires_upload_misc` returns the stored `fname` and a ready `ref`; `lires_list_misc`
-shows every file with its reference. Always use the returned name — never guess it.
-Deleting a misc file breaks notes that reference it, so it asks for confirmation.
+  ```yaml
+  ---
+  links:
+    GitHub: https://github.com/example/repo
+  ---
+  ```
 
 ## Confirmation policy
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import aiohttp
 import asyncio
+import hashlib
 import json
 import os
 from collections.abc import Mapping
@@ -12,7 +13,6 @@ from pathlib import Path
 from typing import Any, Coroutine, Literal, TypeVar
 
 from lires.api.server import Connector, ServerConn  # type: ignore[import-untyped]
-from lires.user.encrypt import encrypt_key, generate_hex_hash  # type: ignore[import-untyped]
 
 T = TypeVar("T")
 
@@ -23,7 +23,8 @@ TEXT_EXTS = {".txt", ".md", ".csv", ".tsv", ".json", ".tex", ".bib", ".yaml", ".
 
 
 def token_of(username: str, password: str) -> str:
-    return encrypt_key(username, generate_hex_hash(password))
+    # inlined instead of lires.user.encrypt, whose package import drags in undeclared deps
+    return hashlib.sha256((username + hashlib.sha256(password.encode()).hexdigest()).encode()).hexdigest()
 
 
 @dataclass
@@ -128,6 +129,9 @@ class Lires:
 
     def abstract(self, uuid: str) -> str:
         return run_sync(self._core.get_datapoint_abstract(uuid))
+
+    def set_abstract(self, uuid: str, content: str) -> None:
+        run_sync(self._core.set_datapoint_abstract(uuid, content))
 
     def set_entry(self, uuid: str | None, bibtex: str | None,
                   tags: list[str] | None, url: str | None) -> dict[str, Any]:

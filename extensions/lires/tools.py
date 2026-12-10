@@ -195,15 +195,49 @@ def make_tools(data_dir: Path) -> list[Callable[..., dict[str, Any]]]:
     ) -> dict[str, Any]:
         """Replace an entry's markdown note with `content`. When the current note is
         not empty this asks the user for confirmation; to append, get the note first
-        (lires_get_entry with fields=['note']) and set the combined content. Misc
-        files of this entry are referenced inside the note as ./misc/<fname>, using
-        names from lires_upload_misc / lires_list_misc — never guess them."""
+        (lires_get_entry with fields=['note']) and set the combined content.
+
+        Link syntax — how the Lires web UI resolves them:
+        - ./misc/<fname>: this entry's misc file, in image or link position, e.g.
+          ![fig](./misc/ab12cd34.png). <fname> must be the exact stored name from
+          lires_upload_misc / lires_list_misc — never guess it.
+        - ${doc}#<fragment>: this entry's own document, e.g. [pdf](${doc}#page=3).
+        - otherwise standard markdown with absolute http(s) URLs (bare URLs
+          auto-link). Other relative paths are not resolved — avoid them.
+
+        A leading YAML front-matter block (--- ... ---) is stripped from the body.
+        Its `links` key — a mapping of label to absolute URL — is rendered by the
+        web UI as a LINKS panel, e.g.
+        ---
+        links:
+          GitHub: https://github.com/example/repo
+        ---
+        Other front-matter keys are shown as plain text only."""
         lrs = client()
         old = lrs.note(uuid)
         if old.strip():
             confirm(ctx.agent, f"Overwrite the note of entry {uuid}?",
                     f"The current note ({len(old)} chars) will be replaced permanently.")
         lrs.set_note(uuid, content)
+        return {"updated": uuid, "length": len(content)}
+
+    def lires_set_abstract(
+        uuid: str,
+        content: str,
+        ctx: ToolCallContext = ToolCallContext._dummy(),
+    ) -> dict[str, Any]:
+        """Replace the abstract of an entry. 
+        Overwriting a non-empty abstract asks the user for confirmation. 
+        To read: lires_get_entry with fields=['abstract']."""
+        lrs = client()
+        try:
+            old = lrs.abstract(uuid)
+        except Exception:
+            old = ""
+        if old.strip():
+            confirm(ctx.agent, f"Overwrite the abstract of entry {uuid}?",
+                    f"The current abstract ({len(old)} chars) will be replaced permanently.")
+        lrs.set_abstract(uuid, content)
         return {"updated": uuid, "length": len(content)}
 
     def lires_list_misc(uuid: str) -> dict[str, Any]:
@@ -235,9 +269,12 @@ def make_tools(data_dir: Path) -> list[Callable[..., dict[str, Any]]]:
     ) -> dict[str, Any]:
         """Delete a misc file of an entry. Asks the user for confirmation; notes
         referencing it will break."""
+        lrs = client()
+        if fname not in lrs.misc_list(uuid):
+            raise ValueError(f"'{fname}' is not a misc file of entry {uuid}")
         confirm(ctx.agent, f"Delete misc file '{fname}'?",
                 "The file is removed permanently; notes referencing it will break.")
-        client().misc_delete(uuid, fname)
+        lrs.misc_delete(uuid, fname)
         return {"deleted": fname}
 
     def lires_list_tags() -> dict[str, Any]:
@@ -249,6 +286,7 @@ def make_tools(data_dir: Path) -> list[Callable[..., dict[str, Any]]]:
     return [
         lires_search, lires_get_entry, lires_add_entry, lires_update_entry, lires_delete_entry,
         lires_upload_document, lires_delete_document, lires_download_document, lires_set_note,
+        lires_set_abstract,
         lires_list_misc, lires_upload_misc, lires_read_misc, lires_download_misc, lires_delete_misc,
         lires_list_tags,
     ]
