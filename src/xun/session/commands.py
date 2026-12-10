@@ -155,7 +155,18 @@ def default_commands() -> list[Command]:
     def _continue_handler(agent: "Agent[Agent.T.Init]") -> None:
         agent.execute()
 
-    def _extensions_handler(agent: "Agent[Agent.T.Init]") -> None:
+    def _extensions_handler(agent: "Agent[Agent.T.Init]", args: list[str]) -> None:
+        """List discovered extensions with their status.
+        Use 'extensions reload' to re-import extensions from disk.
+        Usage:
+            /extensions
+            /extensions reload
+        """
+        if args:
+            if args != ["reload"]:
+                raise ValueError(f"Unknown argument for extensions: {' '.join(args)}")
+            agent.extension_loader.clear_scan_cache()
+            agent.display_info("Extension scan cache cleared; re-imported.")
         agent.display_event(ShowExtensionsEvent.from_infos(agent.extension_loader.infos()))
 
     return [
