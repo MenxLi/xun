@@ -1,6 +1,6 @@
 import hashlib, datetime
 import threading
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 import rich
 import rich.box
 import rich.table
@@ -17,7 +17,6 @@ from .cli_session import CliSession, CommandProvider
 if TYPE_CHECKING:
     from ..core.agent import Agent
     from ..core.agent_lifecycle import T
-    from ..tools.framework import ArtifactRefOut
 
 class Display(DisplayAbstract):
     def __init__(self, event_buffer_size: int = 1000):
@@ -179,16 +178,6 @@ class Display(DisplayAbstract):
             rich.text.Text(""),
         ]
 
-        if refs := self.__artifact_refs(event.meta):
-            parts.append(rich.text.Text.from_markup("[dim]artifacts[/dim]"))
-            for ref in refs:
-                line = rich.text.Text("  ")
-                line.append(rich.markup.escape(ref["path"] + ("/" if ref["dir"] else "")), style="cyan")
-                if note := ref.get("note"):
-                    line.append(f" · {rich.markup.escape(note)}", style="dim")
-                parts.append(line)
-            parts.append(rich.text.Text(""))
-
         if tokens is not None:
             parts.append(rich.rule.Rule(
                 rich.text.Text(f"{fmt_tokens(tokens)} tokens", style="dim"),
@@ -196,16 +185,6 @@ class Display(DisplayAbstract):
                 align="right",
             ))
         self._print(rich.console.Group(*parts))
-
-    @staticmethod
-    def __artifact_refs(meta: dict[str, JsonType]) -> list["ArtifactRefOut"]:
-        raw = meta.get("artifacts")
-        if not isinstance(raw, list):
-            return []
-        return [cast("ArtifactRefOut", ref) for ref in raw
-                if isinstance(ref, dict) and isinstance(ref.get("path"), str)
-                and isinstance(ref.get("dir"), bool)
-                and (ref.get("note") is None or isinstance(ref.get("note"), str))]
 
     def _show_warning(self, event: DisplayEvent[WarningEvent]) -> None:
         self._print(f"[bold yellow]warning[/bold yellow] · {event.payload.message}")
