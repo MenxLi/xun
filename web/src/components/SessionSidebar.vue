@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { GitBranch, LoaderCircle, LogOut, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from 'lucide-vue-next'
 import ActionMenu from './ActionMenu.vue'
@@ -23,6 +23,7 @@ const emit = defineEmits<{
   rename: [session: SessionInfo, name: string]
   fork: [session: SessionInfo]
   remove: [session: SessionInfo]
+  reorder: [paths: string[]]
   select: [path: string]
 }>()
 
@@ -36,11 +37,112 @@ const visibleSessions = computed(() => {
 const renamingPath = ref<string | null>(null)
 const renameName = ref('')
 const renameInput = ref<HTMLInputElement>()
+const listRef = ref<HTMLElement | null>(null)
+const draggingPath = ref<string | null>(null)
+const dropGap = ref<number | null>(null)
+let cleanupDrag: (() => void) | null = null
+
+const canReorder = computed(() =>
+  props.canManage && !props.busy && props.sessions.length > 1 && !query.value.trim() && renamingPath.value === null,
+)
 
 // v-for string refs bind as arrays, so the inline-edit input uses a function ref
 function setRenameInput(el: unknown, path: string) {
   if (el && path === renamingPath.value) renameInput.value = el as HTMLInputElement
 }
+
+function computeDropGap(clientY: number): number | null {
+  const container = listRef.value
+  if (!container || !draggingPath.value) return null
+  const rows = container.querySelectorAll<HTMLElement>('.session-row')
+  if (!rows.length) return null
+  let gap = rows.length
+  for (let i = 0; i < rows.length; i++) {
+    const rect = rows[i].getBoundingClientRect()
+    if (clientY < rect.top + rect.height / 2) {
+      gap = i
+      break
+    }
+  }
+  const fromIndex = props.sessions.findIndex(s => s.path === draggingPath.value)
+  if (fromIndex === -1 || gap === fromIndex || gap === fromIndex + 1) return null
+  return gap
+}
+
+function cancelDrag() {
+  cleanupDrag?.()
+}
+
+function onRowPointerDown(session: SessionInfo, event: PointerEvent) {
+  if (!canReorder.value || event.button !== 0 || event.pointerType !== 'mouse') return
+  if ((event.target as HTMLElement | null)?.closest('.session-actions, input')) return
+
+  cancelDrag()
+  const startY = event.clientY
+  const pointerId = event.pointerId
+  const controller = new AbortController()
+  const { signal } = controller
+  let active = false
+
+  const stop = (commit: boolean) => {
+    const movedPath = draggingPath.value
+    const gap = dropGap.value
+    controller.abort()
+    document.body.classList.remove('reordering-sessions')
+    draggingPath.value = null
+    dropGap.value = null
+    cleanupDrag = null
+    if (!active) return
+    const blockClick = (e: MouseEvent) => {
+      e.stopPropagation()
+      e.preventDefault()
+    }
+    window.addEventListener('click', blockClick, { capture: true, once: true })
+    window.setTimeout(() => window.removeEventListener('click', blockClick, { capture: true }), 0)
+    if (!commit || !movedPath || gap === null) return
+    const next = props.sessions.map(s => s.path)
+    const fromIndex = next.indexOf(movedPath)
+    if (fromIndex === -1) return
+    next.splice(fromIndex, 1)
+    next.splice(gap > fromIndex ? gap - 1 : gap, 0, movedPath)
+    emit('reorder', next)
+  }
+
+  const move = (next: PointerEvent) => {
+    if (next.pointerId !== pointerId) return
+    if (!active) {
+      if (Math.abs(next.clientY - startY) < 5) return
+      active = true
+      closeMenu()
+      window.getSelection()?.removeAllRanges()
+      draggingPath.value = session.path
+      document.body.classList.add('reordering-sessions')
+    }
+    next.preventDefault()
+    const container = listRef.value
+    if (container && container.scrollHeight > container.clientHeight) {
+      const rect = container.getBoundingClientRect()
+      if (next.clientY < rect.top + 28) container.scrollTop -= 8
+      else if (next.clientY > rect.bottom - 28) container.scrollTop += 8
+    }
+    dropGap.value = computeDropGap(next.clientY)
+  }
+
+  cleanupDrag = () => stop(false)
+  window.addEventListener('pointermove', move, { signal })
+  window.addEventListener('pointerup', e => { if (e.pointerId === pointerId) stop(true) }, { signal })
+  window.addEventListener('pointercancel', e => { if (e.pointerId === pointerId) stop(false) }, { signal })
+  window.addEventListener('blur', () => stop(false), { signal })
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      stop(false)
+    }
+  }, { signal })
+}
+
+watch(canReorder, ok => { if (!ok) cancelDrag() })
+onBeforeUnmount(cancelDrag)
 
 const removing = ref<SessionInfo | null>(null)
 const logoutOpen = ref(false)
@@ -135,13 +237,19 @@ function resizeWidth(delta: number) {
     </div>
 
     <div v-if="error" class="session-error">{{ error }}</div>
-    <nav class="session-list" :aria-label="t('sessions.title')">
+    <nav ref="listRef" class="session-list" :aria-label="t('sessions.title')">
       <div v-if="!visibleSessions.length" class="session-empty">{{ t('sessions.noSessionsFound') }}</div>
       <div
-        v-for="session in visibleSessions"
+        v-for="(session, index) in visibleSessions"
         :key="session.path"
         class="session-row"
-        :class="{ active: session.path === currentPath }"
+        :class="{
+          active: session.path === currentPath,
+          dragging: draggingPath === session.path,
+          'drop-before': dropGap === index,
+          'drop-after': dropGap === visibleSessions.length && index === visibleSessions.length - 1,
+        }"
+        @pointerdown="onRowPointerDown(session, $event)"
       >
         <div v-if="renamingPath === session.path" class="session-select session-inline-edit">
           <i class="session-status" :class="session.status" />

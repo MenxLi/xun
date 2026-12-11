@@ -285,6 +285,20 @@ class DurableSessionTest(unittest.TestCase):
             self.assertEqual(built, [])
             self.assertFalse(back.directory.exists())
 
+    def test_save_order_governs_discover(self) -> None:
+        clock = itertools.count(1)
+        with TemporaryDirectory() as home, TemporaryDirectory() as other, patch("time.time", side_effect=lambda: next(clock)):
+            root = Path(home)
+            s0, s1, s2, ghost = [DurableSession.new(sid, home_dir=root, factory=BARE) for sid in ("s0", "s1", "s2", "ghost")]
+            for s in (s0, s1, s2):
+                s.close()
+            ghost.destroy()
+            DurableSession.save_order([s0, ghost, s2])  # s1 omitted (newer -> top); destroyed ghost skipped
+            found = DurableSession.discover(factory=BARE, home_dir=root)
+            self.assertEqual([s.session_id for s in reversed(found)], ["s1", "s0", "s2"])
+            with self.assertRaises(ValueError):
+                DurableSession.save_order([s0, DurableSession.new("fx", home_dir=Path(other), factory=BARE)])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -112,6 +112,11 @@ export const api = {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ path }),
   }),
+  reorderSessions: (paths: string[]) => request<SessionInfo[]>(`${sessionUrl()}/reorder`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ paths }),
+  }),
   config: () => request<WebConfig>(appUrl('/api/config')),
   events: () => request<DisplayEvent[]>(appUrl('/api/events')),
   prompts: () => request<PendingPrompt[]>(appUrl('/api/prompts')),

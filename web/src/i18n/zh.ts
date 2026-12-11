@@ -72,6 +72,7 @@ const zh: typeof en = {
     renameError: '无法重命名会话',
     forkError: '无法分叉会话',
     removeError: '无法删除会话',
+    reorderError: '无法调整会话顺序',
   },
   prompt: {
     agentAsking: '{name} 请求确认',

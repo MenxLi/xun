@@ -1075,6 +1075,8 @@ class WebDisplayTest(unittest.TestCase):
             self.assertEqual(renamed.status_code, 200)
             self.assertEqual(renamed.json()["name"], "Investigation")
             self.assertEqual(client.get("/api/sessions").json()["sessions"][0]["name"], "Investigation")  # newest first
+            reordered = client.post("/api/sessions/reorder", json={"paths": ["/sessions/main", "/sessions/new"]})
+            self.assertEqual([s["path"] for s in reordered.json()], ["/sessions/main", "/sessions/new"])
             self.assertEqual(
                 client.post(
                     "/api/sessions/rename",
@@ -1256,10 +1258,12 @@ class WebDisplayTest(unittest.TestCase):
             json={"path": "/", "name": "Renamed"},
         )
         forked = self.client.post("http://testserver/api/sessions/fork", json={"path": "/"})
+        reordered = self.client.post("http://testserver/api/sessions/reorder", json={"paths": ["/"]})
 
         self.assertEqual(response.status_code, 405)
         self.assertEqual(renamed.status_code, 405)
         self.assertEqual(forked.status_code, 405)
+        self.assertEqual(reordered.status_code, 405)
         self.assertFalse(self.client.get("http://testserver/api/sessions").json()["can_manage"])
         self.assertFalse(self.client.get("http://testserver/api/sessions").json()["can_fork"])
 

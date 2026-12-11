@@ -1,4 +1,5 @@
-"""A durable session: everything lives under `<home>/sessions/<session_id>/`.
+"""A durable session: everything lives under `<home>/sessions/<session_id>/`
+(with an optional `<home>/sessions/index.json` recording session display order).
 
     <session_id>/
         session.json    # session metadata (name, timestamps)
@@ -26,6 +27,7 @@ import shutil
 import sqlite3
 import threading
 import time
+from collections.abc import Iterable
 from contextlib import closing
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -54,6 +56,7 @@ if TYPE_CHECKING:
         ["EventStore", list[AgentStore]], tuple[D, list["Agent[Agent.T.Uninit]"]]]
 
 _SAFE_ID = re.compile(r"[\w.-]+\Z", re.ASCII)  # a single, traversal-free path segment
+_INDEX_FILE = "index.json"
 
 # Marks an agent as a session member (only members are saved). `Agent.inherit`
 # never copies state, so sub-agents never carry it over.
@@ -63,7 +66,7 @@ def _sessions_root(home_dir: Path | None) -> Path:
     return (home_dir or get_home_dir()) / "sessions"
 
 def _session_dir(session_id: str, home_dir: Path | None) -> Path:
-    if not session_id.strip(".") or not _SAFE_ID.fullmatch(session_id):
+    if session_id == _INDEX_FILE or not session_id.strip(".") or not _SAFE_ID.fullmatch(session_id):
         raise ValueError(f"Unsafe session id: {session_id!r}")
     return _sessions_root(home_dir) / session_id
 
@@ -306,18 +309,45 @@ class DurableSession[D: DisplayAbstract]:
             shutil.rmtree(self.directory, ignore_errors=True)  # resting: the rmtree is all
 
     @staticmethod
+    def save_order(sessions: Iterable["DurableSession"]) -> None:
+        """Persist top-to-bottom UI session order in `<sessions_root>/index.json`."""
+        items = list(sessions)
+        if not items:
+            return
+        roots = {s.directory.parent for s in items}
+        if len(roots) > 1:
+            raise ValueError("Sessions must belong to the same sessions directory")
+        (root,) = roots
+        order = list(dict.fromkeys(s.session_id for s in items if s.directory.is_dir()))
+        if not order and not root.is_dir():
+            return
+        atomic_write(root / _INDEX_FILE, json.dumps({"order": order}, ensure_ascii=False).encode("utf-8"))
+
+    @staticmethod
+    def _load_order(root: Path) -> dict[str, int]:
+        try:
+            raw = json.loads((root / _INDEX_FILE).read_text(encoding="utf-8"))
+            items = raw.get("order", []) if isinstance(raw, dict) else []
+            if not isinstance(items, list):
+                return {}
+            return {sid: i for i, sid in enumerate(dict.fromkeys(x for x in items if isinstance(x, str)))}
+        except (OSError, ValueError):
+            return {}
+
+    @staticmethod
     def discover[DT: DisplayAbstract](
         factory: "SessionFactory[DT]",
         home_dir: Path | None = None,
     ) -> list["DurableSession[DT]"]:
-        """Stored sessions, oldest first."""
-        directories = [
-            directory
-            for directory in _sessions_root(home_dir).glob("*")
-            if _SAFE_ID.fullmatch(directory.name) and (directory / "session.json").is_file()
-        ]
-        directories.sort(key=lambda d: (SessionMeta.load(d, fallback_name=d.name).created_at, d.name))
-        return [
+        """Stored sessions in mount order (bottom-to-top; reversed by `list_sessions`)."""
+        root = _sessions_root(home_dir)
+        sessions = [
             DurableSession.from_saved(d.name, home_dir=home_dir, factory=factory)
-            for d in directories
+            for d in root.glob("*")
+            if _SAFE_ID.fullmatch(d.name) and (d / "session.json").is_file()
         ]
+        rank = DurableSession._load_order(root)
+        sessions.sort(key=lambda s: (
+            (0, -rank[s.session_id], "") if s.session_id in rank else (1, s.created_at, s.session_id)
+        ))
+        return sessions

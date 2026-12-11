@@ -70,6 +70,7 @@ export default {
     renameError: 'Could not rename session',
     forkError: 'Could not fork session',
     removeError: 'Could not remove session',
+    reorderError: 'Could not reorder sessions',
   },
   prompt: {
     agentAsking: '{name} is asking',

@@ -29,6 +29,7 @@ from starlette.routing import Mount
 from starlette.types import Message, Scope
 
 from ..core.config import ASSET_DIR
+from ..session import DurableSession
 from .web_display import WebDisplay
 
 
@@ -178,6 +179,10 @@ class SessionFork(BaseModel):
 class SessionRename(BaseModel):
     path: str
     name: str = Field(max_length=80)
+
+
+class SessionReorder(BaseModel):
+    paths: list[str]
 
 
 class WebSession(Protocol):
@@ -445,6 +450,11 @@ class WebDisplayService:
             self._require_factory()
             return self.rename(request.path, request.name)
 
+        @self.app.post(f"{self.sessions_api_path}/reorder")
+        async def reorder_sessions(request: SessionReorder) -> list[SessionInfo]:
+            self._require_factory()
+            return await asyncio.to_thread(self.reorder, request.paths)
+
     def _configure_login(self) -> None:
         @self.app.get(self.login_path, response_class=HTMLResponse)
         async def login_page(request: Request, next: str = "/") -> HTMLResponse:
@@ -580,6 +590,22 @@ class WebDisplayService:
                 raise HTTPException(404, "Session not found")
             mounted.session.rename(session_name)
             return self._session_info(mount_path)
+
+    def reorder(self, paths: list[str]) -> list[SessionInfo]:
+        try:
+            normalized = [_normalize_path(path) for path in paths]
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        with self._session_lock:
+            requested = [p for p in dict.fromkeys(normalized) if p in self._sessions]
+            requested_set = set(requested)
+            # Keep sessions missing from a stale client snapshot at the top (end of mount order).
+            mount_order = list(reversed(requested)) + [p for p in self._sessions if p not in requested_set]
+            self._sessions = {p: self._sessions[p] for p in mount_order}
+            durable = [m.session for m in reversed(self._sessions.values()) if isinstance(m.session, DurableSession)]
+            if durable:
+                DurableSession.save_order(durable)
+            return self.list_sessions()
 
     def list_sessions(self) -> list[SessionInfo]:
         with self._session_lock:

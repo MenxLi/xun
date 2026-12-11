@@ -55,6 +55,7 @@ let socket: WebSocket | null = null
 let reconnectTimer: number | undefined
 let sessionRefreshTimer: number | undefined
 let commandRefreshTimer: number | undefined
+let sessionMutationSeq = 0
 let agentDataRequest = 0
 const syncing = ref(false)
 let queuedMessages: ServerMessage[] = []
@@ -201,8 +202,10 @@ async function refreshSteering() {
 }
 
 async function loadSessions() {
+  const seq = sessionMutationSeq
   try {
     const listing = await api.sessions()
+    if (seq !== sessionMutationSeq) return
     sessions.value = listing.sessions
     canManageSessions.value = listing.can_manage
     canForkSessions.value = listing.can_fork
@@ -212,7 +215,9 @@ async function loadSessions() {
       if (fallback) switchSession(fallback.path)
     }
   } catch (error) {
-    sessionError.value = error instanceof Error ? error.message : t('sessions.loadError')
+    if (seq === sessionMutationSeq) {
+      sessionError.value = error instanceof Error ? error.message : t('sessions.loadError')
+    }
   }
 }
 
@@ -221,6 +226,7 @@ async function createSession() {
   sessionError.value = ''
   try {
     const session = await api.createSession()
+    ++sessionMutationSeq
     await loadSessions()
     switchSession(session.path)
   } catch (error) {
@@ -235,6 +241,7 @@ async function forkSession(session: SessionInfo) {
   sessionError.value = ''
   try {
     const forked = await api.forkSession(session.path)
+    ++sessionMutationSeq
     await loadSessions()
     switchSession(forked.path)
   } catch (error) {
@@ -267,6 +274,7 @@ function maybeAutoRenameSession(sessionPath: string, content: string) {
 }
 
 async function renameSession(session: SessionInfo, name: string, silent = false) {
+  ++sessionMutationSeq
   const previous = session.name
   sessions.value = sessions.value.map(item => item.path === session.path ? { ...item, name } : item)
   if (!silent) sessionError.value = ''
@@ -284,6 +292,7 @@ async function removeSession(session: SessionInfo) {
   sessionError.value = ''
   try {
     await api.removeSession(session.path)
+    ++sessionMutationSeq
     const remaining = sessions.value.filter(item => item.path !== session.path)
     sessions.value = remaining
     if (session.path === currentSessionPath.value) {
@@ -295,6 +304,30 @@ async function removeSession(session: SessionInfo) {
     sessionError.value = error instanceof Error ? error.message : t('sessions.removeError')
   } finally {
     sessionBusy.value = false
+  }
+}
+
+async function reorderSessions(paths: string[]) {
+  if (!canManageSessions.value) return
+  const seq = ++sessionMutationSeq
+  const byPath = new Map(sessions.value.map(item => [item.path, item]))
+  sessions.value = [
+    ...paths.flatMap(path => {
+      const item = byPath.get(path)
+      byPath.delete(path)
+      return item ? [item] : []
+    }),
+    ...byPath.values(),
+  ]
+  sessionError.value = ''
+  try {
+    const updated = await api.reorderSessions(paths)
+    if (seq === sessionMutationSeq) sessions.value = updated
+  } catch (error) {
+    if (seq === sessionMutationSeq) {
+      await loadSessions()
+      sessionError.value = error instanceof Error ? error.message : t('sessions.reorderError')
+    }
   }
 }
 
@@ -747,6 +780,7 @@ onBeforeUnmount(() => {
       @rename="renameSession"
       @fork="forkSession"
       @remove="removeSession"
+      @reorder="reorderSessions"
       @select="switchSession"
     />
 
