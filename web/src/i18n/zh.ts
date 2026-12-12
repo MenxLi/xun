@@ -47,6 +47,11 @@ const zh: typeof en = {
     close: '关闭火焰图',
     empty: '该智能体暂无可追踪的执行。',
   },
+  welcome: {
+    title: '开始对话',
+    titleAgent: '向 {name} 打个招呼吧',
+    hint: '在下方发送消息即可开始。',
+  },
   sessions: {
     title: '会话',
     newSession: '新建会话',

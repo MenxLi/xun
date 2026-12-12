@@ -506,6 +506,12 @@ body.resizing-y { cursor: row-resize; user-select: none; }
 .mobile-close, .mobile-scrim { display: none; }
 .spinning { animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+/* absolute centering: the sticky-scroll container anchors at the bottom,
+   so in-flow flex would pin the block near the composer */
+.stream-welcome { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(780px, calc(100% - 40px)); text-align: center; color: var(--muted); opacity: .55; animation: welcome-in .45s ease-out; }
+.stream-welcome h2 { margin: 0; color: inherit; font-size: 16px; font-weight: 600; line-height: 1.4; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.welcome-hint { margin: 6px 0 0; font-size: 11px; line-height: 1.6; }
+@keyframes welcome-in { from { opacity: 0; } }
 .prompt-stream { width: min(780px, calc(100% - 40px)); margin: 0 auto; padding: 0 0 20px; display: grid; gap: 10px; }
 .prompt-card { min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); box-shadow: 0 2px 12px color-mix(in srgb, var(--shadow) 16%, transparent); }
 .prompt-heading { min-width: 0; display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: center; column-gap: 9px; row-gap: 3px; }

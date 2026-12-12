@@ -45,6 +45,11 @@ export default {
     close: 'Close trace',
     empty: 'No traced executions for this agent yet.',
   },
+  welcome: {
+    title: 'Start a conversation',
+    titleAgent: 'Say hello to {name}',
+    hint: 'Send a message below to get started.',
+  },
   sessions: {
     title: 'Sessions',
     newSession: 'New session',

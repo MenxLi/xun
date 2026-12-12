@@ -116,6 +116,7 @@ const streamEvents = computed(() => visibleEvents.value.filter(event =>
 const anyRunning = computed(() => runningAgents.value.size > 0)
 const anyWaiting = computed(() => pendingPrompts.value.length > 0)
 const streamSize = computed(() => streamEvents.value.length + visiblePrompts.value.length + visibleSteering.value.length)
+const showWelcome = computed(() => streamSize.value === 0 && connected.value && agents.value.length > 0)
 const streamViewKey = computed(() => `${currentSessionPath.value}:${selectedOnly.value ? selectedAgentId.value : '*'}`)
 const selectedAgentTokens = computed(() => {
   for (let i = events.value.length - 1; i >= 0; i--) {
@@ -844,6 +845,10 @@ onBeforeUnmount(() => {
 
       <div class="stream-wrap">
       <StickyScroll :key="currentSessionPath" ref="stream" :size="streamSize">
+        <div v-if="showWelcome" class="stream-welcome">
+          <h2>{{ selectedAgent ? t('welcome.titleAgent', { name: selectedAgent.name }) : t('welcome.title') }}</h2>
+          <p class="welcome-hint">{{ t('welcome.hint') }}</p>
+        </div>
         <EventStream v-if="streamEvents.length" :key="streamViewKey" :events="streamEvents" :markdown="settings.markdown" :running-agents="runningAgents" :selected-agent-id="selectedAgentId" :files-available="exposeFiles === true" @preview-artifact="openArtifact" @gen-ui-send="sendFromGenUi" @gen-ui-draft="draftFromGenUi" />
         <div v-if="visiblePrompts.length || visibleSteering.length" class="prompt-stream">
           <PromptCard
