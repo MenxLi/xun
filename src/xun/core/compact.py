@@ -25,7 +25,7 @@ RULES:
 - PRESERVE: user goals, explicit preferences, factual claims, decisions made, pending tasks, open questions, and any constraints or rules established.
 - DISCARD: greetings, small talk, filler, repeated statements, and conversational noise.
 - GROUP by topic if it improves clarity, but maintain logical flow.
-- Keep total output under 1024 tokens. If uncertain about a detail, mark it as "unconfirmed".
+- Keep the summary as concise as possible while preserving all critical context; do not omit important details to meet a fixed token limit.
 - OUTPUT in markdown format with the following field, do not add any other extra comment or explanation:
 
 SCHEMA (in markdown format):
