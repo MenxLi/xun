@@ -513,7 +513,7 @@ function serveRemaining(server: ServeServer): string {
           <input :ref="setInlineInput" v-model="inlineValue" :disabled="inlineBusy" :aria-invalid="!!inlineError" :title="inlineError || t('files.pathHint')" @input="inlineError = ''; error = ''" @keydown.enter.prevent="submitInlineEdit" @keydown.esc.prevent.stop="cancelInlineEdit()" @blur="submitInlineEdit">
         </div>
       </div>
-      <div v-for="entry in filteredEntries" :key="entry.path" class="file-row">
+      <div v-for="entry in filteredEntries" :key="entry.path" class="file-row" :class="{ active: state.previewPath === entry.path }">
         <div v-if="inlineAction === 'move' && inlineEntry?.path === entry.path" class="file-name inline-name">
           <component :is="entryIcon(entry)" :size="16" />
           <input :ref="setInlineInput" v-model="inlineValue" :disabled="inlineBusy" :aria-invalid="!!inlineError" :title="inlineError || t('files.pathHint')" @input="inlineError = ''; error = ''" @keydown.enter.prevent="submitInlineEdit" @keydown.esc.prevent.stop="cancelInlineEdit()" @blur="submitInlineEdit">
