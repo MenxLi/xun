@@ -230,7 +230,7 @@ function resizeWidth(delta: number) {
       </div>
     </header>
 
-    <div class="session-search">
+    <div class="session-search sidebar-search">
       <Search :size="13" />
       <input v-model="query" type="search" :placeholder="t('sessions.searchSessions')" :aria-label="t('sessions.searchSessions')">
       <button v-if="query" class="icon-button" @click="query = ''"><X :size="12" /></button>

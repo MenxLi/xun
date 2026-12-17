@@ -482,7 +482,7 @@ function serveRemaining(server: ServeServer): string {
       <input :ref="setFileInput" hidden type="file" multiple @change="onPick">
     </div>
 
-    <div class="file-search">
+    <div class="file-search sidebar-search">
       <Search :size="14" />
       <input v-model="search" type="search" :placeholder="t('files.searchNames')" :aria-label="t('files.searchNames')" :disabled="!available || !agentId" @keydown.esc.stop="search = ''">
       <button v-if="search" class="icon-button" @click="search = ''"><X :size="13" /></button>
