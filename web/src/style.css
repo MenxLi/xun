@@ -23,18 +23,8 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-
 .session-header { height: 62px; padding: 0 10px 0 14px; flex: none; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line-soft); }
 .session-header strong { display: block; margin-top: 2px; font-size: 13px; }
 .session-header-actions { display: flex; align-items: center; gap: 2px; }
-.session-list { min-height: 0; flex: 1; padding: 2px 2px 6px 6px; display: flex; flex-direction: column; gap: 1px; overflow-y: auto; }
-/* Shared thin scrollbar for sidebar lists: 4px gutter sits inside each list's
-   right inset (padding-right reduced by 4px) so rows never shift or overlap. */
-.session-list, .file-list { scrollbar-gutter: stable; }
-.session-list::-webkit-scrollbar, .file-list::-webkit-scrollbar { width: 4px; }
-.session-list::-webkit-scrollbar-thumb, .file-list::-webkit-scrollbar-thumb { border-radius: 999px; background: transparent; }
-.session-list:hover::-webkit-scrollbar-thumb, .file-list:hover::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--line-strong) 65%, transparent); }
-.session-list::-webkit-scrollbar-thumb:hover, .file-list::-webkit-scrollbar-thumb:hover { background: var(--line-strong); }
-@supports not selector(::-webkit-scrollbar) {
-  .session-list, .file-list { scrollbar-width: thin; scrollbar-color: transparent transparent; }
-  .session-list:hover, .file-list:hover { scrollbar-color: var(--line-strong) transparent; }
-}
+.session-list { min-height: 0; flex: 1; padding: 2px 6px 6px; display: flex; flex-direction: column; gap: 1px; overflow-y: auto; }
+.session-list, .file-list { scrollbar-width: thin; }
 /* One shared recipe for the two sidebar search boxes. */
 .sidebar-search { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--input); color: var(--muted); transition: border-color .12s ease, box-shadow .12s ease; }
 .sidebar-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 14%, transparent); }
@@ -429,10 +419,11 @@ body.resizing-y { cursor: row-resize; user-select: none; }
 .crumb { min-width: 0; flex: 1; padding: 0 5px; overflow: hidden; color: var(--muted); font: 10px/1 'Fira Code', monospace; text-overflow: ellipsis; white-space: nowrap; }
 .file-search { margin: 7px; padding: 0 6px; height: 30px; flex: none; }
 .file-search .icon-button { width: 24px; height: 24px; }
-.file-list { min-height: 100px; flex: 1; overflow-y: auto; padding: 5px 1px 5px 5px; }
-.file-row { height: 34px; display: flex; align-items: center; border-radius: 4px; }
+.file-list { min-height: 100px; flex: 1; padding: 5px; display: flex; flex-direction: column; gap: 1px; overflow-y: auto; }
+.file-row { height: 34px; flex: none; display: flex; align-items: center; border-radius: 6px; transition: background .12s ease, color .12s ease; }
 .file-row:hover { background: var(--hover); }
-.file-row.active { background: var(--accent-soft); }
+.file-row.active { background: var(--paper); box-shadow: 0 1px 4px color-mix(in srgb, var(--shadow) 80%, transparent); }
+.file-row.active .file-name > svg { color: var(--accent-dark); }
 .file-row.active .file-name span { color: var(--accent-dark); font-weight: 600; }
 .file-name { min-width: 0; height: 100%; flex: 1; padding: 0 7px; display: flex; align-items: center; gap: 8px; border: 0; background: transparent; color: var(--ink); cursor: pointer; text-align: left; }
 .file-name svg { flex: none; color: var(--muted); }
