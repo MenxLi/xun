@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import hmac
 import re
 import secrets
 import socket
@@ -11,132 +10,28 @@ import threading
 import time
 from contextlib import AbstractContextManager, ExitStack, asynccontextmanager, suppress
 from dataclasses import dataclass
-from functools import cache
 from pathlib import Path
 from typing import Any, AsyncGenerator, Callable, cast, Literal, Optional, Protocol, TypedDict, Self
-from urllib.parse import quote, urlencode, urlsplit
+from urllib.parse import quote, urlencode
 
-import jinja2
 import uvicorn
-from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from starlette.middleware.gzip import GZipMiddleware
-from starlette.requests import HTTPConnection
-from starlette.responses import JSONResponse, Response
+from starlette.responses import JSONResponse
 from starlette.routing import Mount
-from starlette.types import Message, Scope
+from starlette.types import Scope
 
 from ..core.config import ASSET_DIR
 from ..session import DurableSession
+from .web_auth import install_auth
 from .web_display import WebDisplay
 
 
-@cache
-def _login_template() -> jinja2.Template:
-    return jinja2.Environment(autoescape=True).from_string(
-        (ASSET_DIR / "login.template.html").read_text(encoding="utf-8")
-    )
-
-
-_COOKIE_NAME = "xun_web_token"
 _DEFAULT_WEB_ASSETS = ASSET_DIR / "web"
 _DEFAULT_DOCS_ASSETS = ASSET_DIR / "docs"
-
-
-class _TokenAuthMiddleware:
-    # '<session>/srv/<key>/...' urls are self-authenticating: the key is the
-    # credential and its mount vanishes on stop or expiry, so the prefix is
-    # safe to open as long as sessions may not be named 'srv' (see mount()).
-    def __init__(
-        self,
-        app: Any,
-        token: str,
-        base_path: str,
-        session_path: str,
-        docs_path: str,
-    ) -> None:
-        self.app = app
-        self.token = token
-        self.base_path = base_path
-        self.serve_prefix = re.compile(rf"^{re.escape(session_path)}(?:/.*)?/srv/")
-        self.docs_path = docs_path
-        self.chat_path = f"{base_path}/chat"
-        self.login_path = f"{base_path}/login"
-        self.logout_path = f"{base_path}/logout"
-
-    async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
-        if scope["type"] not in {"http", "websocket"}:
-            await self.app(scope, receive, send)
-            return
-
-        async def log_non_success_response(message: Message) -> None:
-            if message["type"] == "http.response.start" and not 200 <= message["status"] < 300:
-                print(f"{scope.get('method', '')} {scope.get('path', '')} -> {message['status']}")
-            await send(message)
-
-        connection = HTTPConnection(scope)
-        root_path = scope.get("root_path", "").rstrip("/")
-        request_path = connection.url.path
-        if root_path and request_path.startswith(root_path):
-            request_path = request_path[len(root_path):] or "/"
-        mount_path = request_path.rstrip("/")
-        is_get_head = scope["type"] == "http" and scope.get("method") in {"GET", "HEAD"}
-        if is_get_head and mount_path == self.base_path:
-            query = f"?{connection.url.query}" if connection.url.query else ""
-            response = RedirectResponse(f"{root_path}{self.chat_path}/{query}")
-            await response(scope, receive, log_non_success_response)
-            return
-
-        bearer = connection.headers.get("authorization", "")
-        header_token = bearer[7:] if bearer.lower().startswith("bearer ") else ""
-        cookie_token = connection.cookies.get(_COOKIE_NAME, "")
-        if _tokens_match(header_token, self.token) or _tokens_match(cookie_token, self.token):
-            await self.app(scope, receive, log_non_success_response)
-            return
-
-        if is_get_head and (self.serve_prefix.match(request_path) or request_path == self.docs_path
-                            or request_path.startswith(f"{self.docs_path}/")):
-            await self.app(scope, receive, log_non_success_response)
-            return
-
-        if request_path in {self.login_path, self.logout_path}:
-            await self.app(scope, receive, log_non_success_response)
-            return
-        query_token = connection.query_params.get("token")
-        if scope["type"] == "http" and mount_path == self.chat_path and _tokens_match(query_token or "", self.token):
-            query = urlencode([
-                (key, value)
-                for key, value in connection.query_params.multi_items()
-                if key != "token"
-            ])
-            response = RedirectResponse(
-                f"{root_path}{self.chat_path}/?{query}" if query else f"{root_path}{self.chat_path}/",
-                status_code=303,
-            )
-            _auth_cookie(response, self.token, f"{root_path}{self.base_path}/", connection.url.scheme == "https")
-            await response(scope, receive, log_non_success_response)
-        elif scope["type"] == "websocket":
-            await send({"type": "websocket.close", "code": 1008})
-        elif is_get_head and mount_path == self.chat_path:
-            login_path = f"{root_path}{self.login_path}"
-            target = request_path
-            if connection.url.query:
-                target = f"{target}?{connection.url.query}"
-            response = RedirectResponse(f"{login_path}?{urlencode({'next': target})}", status_code=303)
-            await response(scope, receive, log_non_success_response)
-        else:
-            response = JSONResponse({"detail": "Not authenticated"}, status_code=401)
-            await response(scope, receive, log_non_success_response)
-
-
-def _tokens_match(value: str, expected: str) -> bool:
-    return bool(value) and hmac.compare_digest(value, expected)
-
-
-def _auth_cookie(response: Response, token: str, path: str, secure: bool) -> None:
-    response.set_cookie(_COOKIE_NAME, token, httponly=True, samesite="strict", secure=secure, path=path)
 
 
 def _normalize_path(value: str, name: str = "path") -> str:
@@ -327,8 +222,7 @@ class WebDisplayService:
         self.docs_path = f"{self.base_path}/docs"
         self.session_path = f"{self.base_path}/session"
         self.sessions_api_path = f"{self.base_path}/api/sessions"
-        self.login_path = f"{self.base_path}/login"
-        self.logout_path = f"{self.base_path}/logout"
+
         self._sessions: dict[str, _Mounted] = {}
         self._session_factory = session_factory
         self._can_fork = can_fork
@@ -364,12 +258,11 @@ class WebDisplayService:
                 "video/*",
             ),
         )
-        self._configure_login()
         self._configure_sessions()
         self._configure_chat(assets_dir)
         self._configure_docs(docs_dir)
-        self.app.add_middleware(
-            _TokenAuthMiddleware,
+        install_auth(
+            self.app,
             token=self.token,
             base_path=self.base_path,
             session_path=self.session_path,
@@ -455,59 +348,6 @@ class WebDisplayService:
             self._require_factory()
             return await asyncio.to_thread(self.reorder, request.paths)
 
-    def _configure_login(self) -> None:
-        @self.app.get(self.login_path, response_class=HTMLResponse)
-        async def login_page(request: Request, next: str = "/") -> HTMLResponse:
-            return self._login_response(request, next)
-
-        @self.app.post(self.login_path)
-        async def login(
-            request: Request,
-            token: str = Form(...),
-            next: str = Form("/"),
-        ) -> Response:
-            target = self._login_target(next)
-            if not _tokens_match(token.strip(), self.token):
-                return self._login_response(request, target, error="Invalid access token", status_code=401)
-            root_path = request.scope.get("root_path", "").rstrip("/")
-            response = RedirectResponse(f"{root_path}{target}" if root_path else target, status_code=303)
-            _auth_cookie(response, self.token, f"{root_path}{self.base_path}/", request.url.scheme == "https")
-            return response
-
-        @self.app.post(self.logout_path)
-        async def logout(request: Request) -> RedirectResponse:
-            root_path = request.scope.get("root_path", "").rstrip("/")
-            response = RedirectResponse(f"{root_path}{self.login_path}", status_code=303)
-            response.delete_cookie(_COOKIE_NAME, path=f"{root_path}{self.base_path}/")
-            return response
-
-    def _login_target(self, value: str) -> str:
-        parsed = urlsplit(value)
-        if parsed.scheme or parsed.netloc or not parsed.path.startswith("/") or parsed.path.startswith("//"):
-            return self._default_path()
-        if parsed.path.rstrip("/") != self.chat_path:
-            return self._default_path()
-        return parsed.path + (f"?{parsed.query}" if parsed.query else "")
-
-    def _default_path(self) -> str:
-        return f"{self.chat_path}/"
-
-    def _login_response(
-        self,
-        request: Request,
-        next_path: str,
-        *,
-        error: str = "",
-        status_code: int = 200,
-    ) -> HTMLResponse:
-        target = self._login_target(next_path)
-        root_path = request.scope.get("root_path", "").rstrip("/")
-        action = f"{root_path}{self.login_path}"
-        return HTMLResponse(
-            _login_template().render(action=action, target=target, error=error),
-            status_code=status_code,
-        )
-
     def _open_session(self, factory: SessionSource) -> WebSession:
         source = factory()
         if not isinstance(source, AbstractContextManager):
@@ -538,7 +378,7 @@ class WebDisplayService:
         The service owns the session from here on: shutdown closes every mount."""
         mount_path = _normalize_path(session.mount_path)
         if "srv" in mount_path.split("/"):
-            raise ValueError("Session paths cannot contain a 'srv' segment")  # see _TokenAuthMiddleware
+            raise ValueError("Session paths cannot contain a 'srv' segment")  # see web_auth.install_auth
         with self._session_lock:
             if mount_path in self._sessions:
                 raise ValueError(f"A display is already mounted at {mount_path or '/'}")

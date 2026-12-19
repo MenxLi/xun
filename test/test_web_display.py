@@ -10,6 +10,7 @@ from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import cast
+from unittest.mock import patch
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -928,6 +929,94 @@ class WebDisplayTest(unittest.TestCase):
             self.assertEqual(client.get("/outer/alpha/api/sessions").status_code, 200)
 
         self.assertIn("/alpha/chat/?session=%2F", service.access_url())
+
+    def test_auth_cookie_jwt_expiry_rotation_and_sliding_refresh(self) -> None:
+        from xun.displays.web_auth import (
+            COOKIE_REFRESH_WINDOW_SECONDS,
+            COOKIE_TTL_SECONDS,
+            _cookie_signing_key,
+            _verify_cookie_jwt,
+        )
+
+        display = WebDisplay()
+        display.bind(cast("Agent[T.Alive]", self.agent))
+        service = WebDisplayService(token="fixed-token").mount(SimpleSession("/", display))
+        t0 = 1_700_000_000.0
+
+        with TestClient(service.app) as client:
+            with patch("xun.displays.web_auth.time.time", return_value=t0):
+                https_login = client.post(
+                    "/login",
+                    data={"token": "fixed-token", "next": "/chat/"},
+                    headers={"X-Forwarded-Proto": "https"},
+                    follow_redirects=False,
+                )
+            self.assertEqual(https_login.status_code, 303)
+            self.assertIn("Secure", https_login.headers["set-cookie"])
+            client.cookies.clear()
+
+            with patch("xun.displays.web_auth.time.time", return_value=t0):
+                login = client.post(
+                    "/login",
+                    data={"token": "fixed-token", "next": "/chat/"},
+                    follow_redirects=False,
+                )
+            set_cookie = login.headers["set-cookie"]
+            self.assertEqual(login.status_code, 303)
+            self.assertIn(f"Max-Age={COOKIE_TTL_SECONDS}", set_cookie)
+            self.assertNotIn("Secure", set_cookie)
+            initial_jwt = client.cookies.get("xun_web_token")
+            assert initial_jwt is not None
+            self.assertNotEqual(initial_jwt, "fixed-token")
+            self.assertEqual(len(initial_jwt.split(".")), 3)
+
+            # Raw token and malformed non-ASCII cookies must be rejected cleanly
+            with TestClient(service.app) as raw_client:
+                raw_client.cookies.set("xun_web_token", "fixed-token")
+                self.assertEqual(raw_client.get("/api/sessions").status_code, 401)
+            self.assertIsNone(
+                _verify_cookie_jwt(
+                    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.\xe9.\xe9",
+                    _cookie_signing_key("fixed-token"),
+                    now=t0,
+                )
+            )
+
+            # Well before refresh window: no Set-Cookie re-issued
+            with patch("xun.displays.web_auth.time.time", return_value=t0 + 60):
+                fresh = client.get("/api/sessions")
+            self.assertEqual(fresh.status_code, 200)
+            self.assertNotIn("set-cookie", fresh.headers)
+
+            # Inside refresh window (less than half TTL remaining): response refreshes cookie
+            near_expiry = t0 + COOKIE_TTL_SECONDS - COOKIE_REFRESH_WINDOW_SECONDS + 10
+            with patch("xun.displays.web_auth.time.time", return_value=near_expiry):
+                refreshed = client.get("/api/sessions")
+            self.assertEqual(refreshed.status_code, 200)
+            self.assertIn("xun_web_token=", refreshed.headers.get("set-cookie", ""))
+            self.assertIn(f"Max-Age={COOKIE_TTL_SECONDS}", refreshed.headers["set-cookie"])
+            renewed_jwt = client.cookies.get("xun_web_token")
+            self.assertNotEqual(renewed_jwt, initial_jwt)
+
+            # Logout near expiry must clear cookie without refreshing it
+            with patch("xun.displays.web_auth.time.time", return_value=near_expiry):
+                client.cookies.set("xun_web_token", initial_jwt)
+                logout = client.post("/logout", follow_redirects=False)
+            self.assertEqual(logout.status_code, 303)
+            self.assertEqual(len(logout.headers.get_list("set-cookie")), 1)
+            self.assertIn("Max-Age=0", logout.headers["set-cookie"])
+
+            # Expired JWT is rejected
+            with patch("xun.displays.web_auth.time.time", return_value=t0 + COOKIE_TTL_SECONDS + 1):
+                client.cookies.set("xun_web_token", initial_jwt)
+                self.assertEqual(client.get("/api/sessions").status_code, 401)
+
+        # Rotating the service token invalidates previously issued JWTs immediately
+        rotated_service = WebDisplayService(token="rotated-token").mount(SimpleSession("/", display))
+        with TestClient(rotated_service.app) as rotated_client:
+            with patch("xun.displays.web_auth.time.time", return_value=t0 + 60):
+                rotated_client.cookies.set("xun_web_token", initial_jwt)
+                self.assertEqual(rotated_client.get("/api/sessions").status_code, 401)
 
     def test_image_message_dispatches_data_url(self) -> None:
         output = BytesIO()
