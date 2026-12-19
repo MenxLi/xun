@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1b2226" />
+      <stop offset="100%" stop-color="#0b0f12" />
+    </linearGradient>
+    <radialGradient id="glow" cx="0.28" cy="0.2" r="0.72">
+      <stop offset="0%" stop-color="#3eb8a8" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#0b0f12" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="teal-arc" gradientUnits="userSpaceOnUse" x1="120" y1="124" x2="388" y2="384">
+      <stop offset="0%" stop-color="#6ce0d1" />
+      <stop offset="100%" stop-color="#1f8c7d" />
+    </linearGradient>
+    <linearGradient id="ivory-arc" gradientUnits="userSpaceOnUse" x1="120" y1="388" x2="388" y2="128">
+      <stop offset="0%" stop-color="#f8fafb" />
+      <stop offset="65%" stop-color="#f7efe0" />
+      <stop offset="100%" stop-color="#f2c978" />
+    </linearGradient>
+    <path id="over-shaft" d="M 124,384 C 198,356 244,270 370,144" />
+    <mask id="cross-gap" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <rect width="512" height="512" fill="#ffffff" />
+      <use href="#over-shaft" fill="none" stroke="#000000" stroke-width="90" stroke-linecap="round" />
+    </mask>
+  </defs>
+
+  <rect width="512" height="512" rx="112" fill="url(#bg)" />
+  <rect width="512" height="512" rx="112" fill="url(#glow)" />
+
+  <!-- Under-arc (NW -> SE): clean bold rounded arc -->
+  <path
+    d="M 124,128 C 198,156 244,242 384,384"
+    fill="none"
+    stroke="url(#teal-arc)"
+    stroke-width="56"
+    stroke-linecap="round"
+    mask="url(#cross-gap)"
+  />
+
+  <!-- Over-arc (SW -> NE): single primary bold rounded arrow -->
+  <g fill="none" stroke="url(#ivory-arc)" stroke-width="56" stroke-linecap="round" stroke-linejoin="round">
+    <use href="#over-shaft" />
+    <path d="M 304,136 L 380,134 L 378,210" />
+  </g>
+</svg>
+
+

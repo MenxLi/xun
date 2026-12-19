@@ -25,5 +25,6 @@ _test
 .vscode
 src/xun/assets/web
 src/xun/assets/docs
+web/public/*.png
 
 /site/

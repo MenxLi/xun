@@ -2,7 +2,10 @@
 
 DOC_PATH := src/xun/assets/docs
 
-build-web:
+web/public/icon-512.png: scripts/build_icons.py web/public/icon.svg
+	uv run python scripts/build_icons.py
+
+build-web: web/public/icon-512.png
 	cd web && npm i && npm run build
 
 build-docker: build-web
