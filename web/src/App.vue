@@ -767,23 +767,27 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="app-shell">
-    <div v-if="narrowLayout && showSessions" class="mobile-scrim session-scrim" @click="closeSessions" />
-    <SessionSidebar
-      v-if="showSessions"
-      :sessions="sessions"
-      :current-path="currentSessionPath"
-      :can-manage="canManageSessions"
-      :can-fork="canForkSessions"
-      :busy="sessionBusy"
-      :error="sessionError"
-      @close="closeSessions"
-      @create="createSession"
-      @rename="renameSession"
-      @fork="forkSession"
-      @remove="removeSession"
-      @reorder="reorderSessions"
-      @select="switchSession"
-    />
+    <Transition name="scrim-fade">
+      <div v-if="narrowLayout && showSessions" class="mobile-scrim session-scrim" @click="closeSessions" />
+    </Transition>
+    <Transition name="sidebar-left">
+      <SessionSidebar
+        v-if="showSessions"
+        :sessions="sessions"
+        :current-path="currentSessionPath"
+        :can-manage="canManageSessions"
+        :can-fork="canForkSessions"
+        :busy="sessionBusy"
+        :error="sessionError"
+        @close="closeSessions"
+        @create="createSession"
+        @rename="renameSession"
+        @fork="forkSession"
+        @remove="removeSession"
+        @reorder="reorderSessions"
+        @select="switchSession"
+      />
+    </Transition>
 
     <main class="chat-shell">
       <header class="topbar" :class="{ 'settings-open': settingsOpen }">
@@ -904,9 +908,13 @@ onBeforeUnmount(() => {
 
     </main>
 
-    <div v-if="narrowLayout && showFiles" class="mobile-scrim workspace-scrim" @click="closeFiles" />
+    <Transition name="scrim-fade">
+      <div v-if="narrowLayout && showFiles" class="mobile-scrim workspace-scrim" @click="closeFiles" />
+    </Transition>
     <div v-if="settingsOpen" class="settings-scrim" @click="settingsOpen = false" />
-    <FileBrowser v-if="showFiles" ref="fileBrowser" v-model:state="browserState" :agents="agents" :agent-id="selectedAgentId" :available="exposeFiles" :session-key="currentSessionPath" @close="closeFiles" />
+    <Transition name="sidebar-right">
+      <FileBrowser v-if="showFiles" ref="fileBrowser" v-model:state="browserState" :agents="agents" :agent-id="selectedAgentId" :available="exposeFiles" :session-key="currentSessionPath" @close="closeFiles" />
+    </Transition>
 
   </div>
 </template>

@@ -214,7 +214,7 @@ function resizeWidth(delta: number) {
 </script>
 
 <template>
-  <aside class="session-sidebar" :style="{ width: `${settings.sessionsWidth}px` }">
+  <aside class="session-sidebar" :style="{ '--sidebar-w': `${settings.sessionsWidth}px` }">
     <ResizeHandle class="edge-right" orientation="horizontal" @drag="resizeWidth" @reset="settings.sessionsWidth = 216" />
     <header class="session-header">
       <div>

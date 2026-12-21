@@ -13,6 +13,8 @@ import type { FileInfo, SavedFile } from '../types'
 
 type PreviewView = 'render' | 'source' | 'edit'
 
+defineOptions({ inheritAttrs: false })
+
 const props = defineProps<{ agentId: string; entry: FileInfo; openInEdit?: boolean; startFullscreen?: boolean }>()
 const emit = defineEmits<{
   resize: [delta: number]
@@ -188,7 +190,8 @@ function onEditorKeydown(event: KeyboardEvent) {
 </script>
 
 <template>
-  <section class="file-preview" :class="{ 'is-fullscreen': fullscreen }" :style="{ '--preview-zoom': zoom / 100 }">
+  <Teleport to="body" :disabled="!fullscreen">
+  <section v-bind="$attrs" class="file-preview" :class="{ 'is-fullscreen': fullscreen }" :style="{ '--preview-zoom': zoom / 100 }">
     <ResizeHandle v-if="!fullscreen" orientation="vertical" @drag="delta => emit('resize', delta)" />
     <header>
       <span>{{ entry.path }}<i v-if="dirty" class="dirty-mark" :title="t('preview.unsaved')"></i></span>
@@ -287,4 +290,5 @@ function onEditorKeydown(event: KeyboardEvent) {
       <span>{{ t('preview.noPreview', { type: entry.media_type || t('preview.noPreviewFallback') }) }}</span>
     </div>
   </section>
+  </Teleport>
 </template>
