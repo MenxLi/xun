@@ -38,6 +38,7 @@ const fullscreen = ref(false)
 const zoom = ref(100)
 const view = ref<PreviewView>('render')
 const savedAt = ref(0)
+const reloadCount = ref(0)
 const saving = ref(false)
 const saveError = ref('')
 const conflict = ref<'stale' | 'exists' | null>(null)
@@ -46,7 +47,7 @@ const editor = ref<HTMLTextAreaElement>()
 const dirty = computed(() => buffer.value !== text.value)
 const canEdit = computed(() => kind.value === 'text' && !error.value && !loading.value && fullscreen.value)
 const highlighted = computed(() => highlightFile(props.entry.path, buffer.value))
-const documentUrl = computed(() => `${contentUrl.value}${contentUrl.value.includes('?') ? '&' : '?'}v=${savedAt.value}`)
+const documentUrl = computed(() => `${contentUrl.value}${contentUrl.value.includes('?') ? '&' : '?'}v=${savedAt.value}-${reloadCount.value}`)
 const saveTitle = computed(() => saving.value ? t('preview.saving') : t('preview.save'))
 const DRAFT_GUARD = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'none'">`
 const liveDraft = computed(() => `${DRAFT_GUARD}<base href="${dirUrl.value}">${buffer.value}`)
@@ -59,6 +60,7 @@ watch([() => props.entry.path, () => props.entry.modified_at], ([path, modifiedA
   conflict.value = null
   saving.value = false
   savedAt.value = modifiedAt
+  reloadCount.value = 0
   text.value = ''
   buffer.value = ''
   view.value = kind.value === 'text' ? (props.openInEdit ? 'edit' : render.value ? 'render' : 'source') : 'render'
@@ -136,6 +138,7 @@ async function save(force = false) {
 }
 
 async function reload() {
+  error.value = ''
   saveError.value = ''
   conflict.value = null
   try {
@@ -153,15 +156,17 @@ async function reload() {
   }
 }
 
-// non-text kinds only refetch metadata so ?v= busts the iframe/media cache
+// non-text kinds only refetch metadata so ?v= busts the iframe/media/image cache
 async function refresh() {
   if (refreshing.value) return
   refreshing.value = true
   try {
     if (kind.value === 'text') await reload()
     else {
+      error.value = ''
       const info = await api.fileInfo(props.agentId, props.entry.path)
       savedAt.value = info.modified_at
+      reloadCount.value += 1
       emit('changed', { path: info.path, size: info.size ?? 0, modified_at: info.modified_at })
     }
   } finally {
@@ -233,7 +238,7 @@ function onEditorKeydown(event: KeyboardEvent) {
 
     <template v-if="kind === 'image'">
       <PreviewViewport v-show="!error" :zoom="zoom">
-        <img :src="contentUrl" :alt="entry.name" @error="error = t('preview.imageError')">
+        <img :src="documentUrl" :alt="entry.name" @error="error = t('preview.imageError')">
       </PreviewViewport>
       <div v-if="error" class="preview-error">{{ error }}</div>
     </template>

@@ -27,7 +27,7 @@ from typing import Callable, TYPE_CHECKING
 import puremagic
 from PIL import Image
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response
@@ -96,9 +96,13 @@ OFFICE_MEDIA_TYPES = {
     "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 }
 
+# Force ETag revalidation on every file response so overwritten files never serve stale bytes.
+NO_CACHE_HEADERS = {"Cache-Control": "private, no-cache"}
+
 # Inline previews serve agent/user content: nosniff + a null CSP keep SVG or
 # mislabelled files from running scripts or masquerading as another type.
 INLINE_SECURITY_HEADERS = {
+    **NO_CACHE_HEADERS,
     "X-Content-Type-Options": "nosniff",
     "Content-Security-Policy": "default-src 'none'",
 }
@@ -106,6 +110,7 @@ INLINE_SECURITY_HEADERS = {
 # HTML previews render as a document in the preview pane: same-origin CSS,
 # images and fonts must load so multi-file pages work, scripts stay banned.
 HTML_SECURITY_HEADERS = {
+    **NO_CACHE_HEADERS,
     "X-Content-Type-Options": "nosniff",
     "Content-Security-Policy": (
         "default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline';"
@@ -302,7 +307,7 @@ def build_file_router(agent_getter: AgentGetter) -> APIRouter:
             return FileResponse(target, media_type=media_type, headers=INLINE_SECURITY_HEADERS)
         if media_type.startswith(("audio/", "video/")):
             # streamed; media is inert, so no cap and no sandbox headers
-            return FileResponse(target, media_type=media_type)
+            return FileResponse(target, media_type=media_type, headers=NO_CACHE_HEADERS)
         if media_type == "text/html":
             if target.stat().st_size > MAX_PREVIEW_DOCUMENT_SIZE:
                 raise HTTPException(413, "Document is too large to preview")
@@ -322,10 +327,10 @@ def build_file_router(agent_getter: AgentGetter) -> APIRouter:
         target = resolve_path(agent_getter(agent_id), path)
         if not target.is_file():
             raise HTTPException(404, "File not found")
-        return FileResponse(target, media_type=_media_type(target), filename=target.name)
+        return FileResponse(target, media_type=_media_type(target), filename=target.name, headers=NO_CACHE_HEADERS)
 
     @router.get("/api/files/{agent_id}/thumb")
-    def thumbnail(agent_id: str, path: str) -> Response:
+    def thumbnail(agent_id: str, path: str, request: Request) -> Response:
         """WebP thumbnail for images; sync on purpose so decoding runs on the thread pool."""
         target = resolve_path(agent_getter(agent_id), path)
         try:
@@ -338,18 +343,17 @@ def build_file_router(agent_getter: AgentGetter) -> APIRouter:
             raise HTTPException(415, "Thumbnails are only available for images")
         if file_stat.st_size > MAX_PREVIEW_IMAGE_SIZE:
             raise HTTPException(413, "Image is too large to thumbnail")
+        # weak ETag from mtime+size: revalidated on every request so overwrites never stay stale
+        etag = f'W/"{file_stat.st_mtime_ns:x}-{file_stat.st_size:x}"'
+        headers = {**INLINE_SECURITY_HEADERS, "ETag": etag}
+        if etag in {tag.strip() for tag in request.headers.get("if-none-match", "").split(",")}:
+            return Response(status_code=304, headers=headers)
         try:
             payload = _make_thumbnail(target)
         except Exception:
             # PIL raises a wide family (up to DecompressionBombError) on broken or hostile images
             raise HTTPException(415, "Image cannot be decoded")
-        # weak ETag from mtime+size: stale thumbs refetch, unchanged ones stay cached
-        etag = f'W/"{file_stat.st_mtime_ns:x}-{file_stat.st_size:x}"'
-        return Response(
-            content=payload,
-            media_type="image/webp",
-            headers={**INLINE_SECURITY_HEADERS, "ETag": etag, "Cache-Control": "private, max-age=86400"},
-        )
+        return Response(content=payload, media_type="image/webp", headers=headers)
 
     @router.get("/api/files/{agent_id}/archive")
     async def download_archive(agent_id: str, path: str = "") -> FileResponse:
