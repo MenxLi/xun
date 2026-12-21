@@ -146,6 +146,7 @@ export default {
     details: '{n} detail | {n} details',
     toolCalls: '{n} tool call | {n} tool calls',
     jumpToLatest: 'Jump to latest',
+    turnNavigation: 'Conversation turns',
     newCount: '{n} new',
     loading: 'Loading conversation…',
     loadEarlier: 'Load earlier messages',

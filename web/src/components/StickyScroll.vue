@@ -1,5 +1,16 @@
+<script lang="ts">
+import type { InjectionKey, Ref } from 'vue'
+
+export interface StreamScrollContext {
+  area: Ref<HTMLElement | undefined>
+  container: Ref<HTMLElement | undefined>
+}
+
+export const streamScrollKey: InjectionKey<StreamScrollContext> = Symbol('streamScroll')
+</script>
+
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, provide, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowDown } from 'lucide-vue-next'
 
@@ -9,10 +20,13 @@ import { ArrowDown } from 'lucide-vue-next'
 const props = defineProps<{ size: number }>()
 
 const { t } = useI18n()
+const area = ref<HTMLElement>()
 const container = ref<HTMLElement>()
 const follow = ref(true)
 const unseen = ref(0)
 const showJump = computed(() => unseen.value > 0 && !follow.value)
+
+provide(streamScrollKey, { area, container })
 
 const stickThreshold = 64
 let previousSize = props.size
@@ -53,7 +67,7 @@ defineExpose({ anchor })
 </script>
 
 <template>
-  <div class="stream-area">
+  <div ref="area" class="stream-area">
     <section ref="container" class="conversation" aria-live="polite" @scroll.passive="onScroll"><slot /></section>
     <Transition name="jump-fade">
       <button v-if="showJump" type="button" class="jump-to-latest" @click="scrollToEnd('smooth')">

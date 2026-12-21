@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowUp, Check, ChevronRight, CircleAlert, Clock3, Copy, Ellipsis, Info, Link, Puzzle, Terminal, TriangleAlert, Unlink, Wrench } from 'lucide-vue-next'
 import MarkdownText from './MarkdownText.vue'
@@ -10,6 +10,8 @@ import ConfirmPill from './ConfirmPill.vue'
 import ActivityPreview from './ActivityPreview.vue'
 import ArtifactRefCard from './ArtifactRefCard.vue'
 import UiFrame from './UiFrame.vue'
+import { streamScrollKey } from './StickyScroll.vue'
+import TurnScrollbar, { type TurnTick } from './TurnScrollbar.vue'
 import { eventTime, formatTokens, fullEventTime } from '../api'
 import { copyText } from '../clipboard'
 import { artifactRefsOf, uiPayloadOf } from '../types'
@@ -189,9 +191,10 @@ watch(totalItems, (total, previous) => {
 })
 
 const root = ref<HTMLElement>()
+const streamScroll = inject(streamScrollKey, null)
 
 async function showEarlier() {
-  const container = root.value?.closest<HTMLElement>('.conversation') ?? null
+  const container = streamScroll?.container.value ?? root.value?.closest<HTMLElement>('.conversation') ?? null
   const previousHeight = container?.scrollHeight ?? 0
   const previousTop = container?.scrollTop ?? 0
   rendered.value = Math.min(totalItems.value, rendered.value + EARLIER_BATCH)
@@ -199,6 +202,38 @@ async function showEarlier() {
   // Compensate scrollTop so prepended items don't shift the view.
   if (container) container.scrollTop = container.scrollHeight - previousHeight + previousTop
 }
+
+function plainSnippet(raw: string): string {
+  return raw
+    .replace(/```[^\n]*\n?([\s\S]*?)```/g, ' $1 ')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/(^|\n)\s{0,3}(?:#{1,6}\s+|>\s*|[-*+]\s+)/g, '$1')
+    .replace(/[`*_~]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 200)
+}
+
+const turnTicks = computed<TurnTick[]>(() => {
+  const ticks: TurnTick[] = []
+  for (const item of visibleItems.value) {
+    if (item.kind !== 'event') continue
+    if (isUser(item.data)) {
+      const prompt = displayText(item.data).replace(/\s+/g, ' ').trim()
+        || (item.data.name === 'UserMessageEvent' && item.data.payload.images.length ? `[${t('stream.attachedImage')}]` : '')
+      if (!prompt) continue
+      ticks.push({ key: item.key, prompt, reply: '', timestamp: item.data.timestamp })
+    } else if (ticks.length && item.data.name === 'ModelMessageEvent' && item.data.payload.conclusive) {
+      const raw = item.data.payload.content || uiPayloadOf(item.data)?.title || ''
+      const snippet = plainSnippet(raw)
+      if (snippet) ticks[ticks.length - 1].reply = snippet
+    }
+  }
+  return ticks
+})
+
+const showTurnScrollbar = computed(() => turnTicks.value.length > 1 || (turnTicks.value.length === 1 && hasEarlier.value))
 
 type NoticeEvent = Extract<DisplayEvent, { name: 'InfoEvent' | 'WarningEvent' | 'ErrorEvent' }>
 
@@ -407,7 +442,7 @@ onBeforeUnmount(() => window.clearTimeout(copyTimer))
           </div>
         </div>
 
-        <article v-else class="message" :class="{
+        <article v-else class="message" :data-turn-key="isUser(item.data) ? item.key : undefined" :class="{
           user: isUser(item.data),
           intermediate: isIntermediate(item.data),
         }">
@@ -470,5 +505,13 @@ onBeforeUnmount(() => window.clearTimeout(copyTimer))
         </article>
       </template>
     </template>
+    <Teleport v-if="showTurnScrollbar && streamScroll?.area.value" :to="streamScroll.area.value">
+      <TurnScrollbar
+        :ticks="turnTicks"
+        :has-earlier="hasEarlier"
+        :container="streamScroll.container.value ?? null"
+        @load-earlier="showEarlier"
+      />
+    </Teleport>
   </div>
 </template>

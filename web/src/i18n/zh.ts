@@ -148,6 +148,7 @@ const zh: typeof en = {
     details: '{n} 项明细',
     toolCalls: '{n} 个工具调用',
     jumpToLatest: '跳到最新',
+    turnNavigation: '对话轮次导航',
     newCount: '{n} 条新消息',
     loading: '正在加载会话……',
     loadEarlier: '加载更早的消息',
