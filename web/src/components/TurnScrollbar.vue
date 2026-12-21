@@ -38,10 +38,10 @@ function formatTurnTime(timestamp: number): string {
 }
 
 function tickWidth(index: number, key: string): number {
-  const base = key === activeKey.value ? 9 : 6
+  const base = key === activeKey.value ? 11 : 8
   if (hoveredIndex.value === null) return base
   const distance = Math.abs(index - hoveredIndex.value)
-  const wave = [12, 9, 8, 7][distance] ?? 6
+  const wave = [15, 12, 10, 9][distance] ?? 8
   return Math.max(base, wave)
 }
 

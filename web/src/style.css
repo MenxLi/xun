@@ -123,18 +123,18 @@ body.reordering-sessions .session-actions { display: none !important; }
 .jump-to-latest { position: absolute; right: 22px; bottom: 14px; z-index: 8; box-shadow: 0 6px 18px var(--shadow); }
 .jump-fade-enter-active, .jump-fade-leave-active { transition: opacity .15s ease, transform .15s ease; }
 .jump-fade-enter-from, .jump-fade-leave-to { opacity: 0; transform: translateY(6px); }
-.turn-scrollbar { position: absolute; top: 50%; right: 4px; z-index: 7; max-height: calc(100% - 96px); display: flex; flex-direction: column; transform: translateY(-50%); opacity: .72; transition: opacity .16s ease; }
+.turn-scrollbar { position: absolute; top: 50%; right: 5px; z-index: 7; max-height: calc(100% - 96px); display: flex; flex-direction: column; transform: translateY(-50%); opacity: .78; transition: opacity .16s ease; }
 .turn-scrollbar:hover, .turn-scrollbar:focus-within { opacity: 1; }
 .turn-rail { min-height: 0; padding: 4px 0; display: flex; flex-direction: column; align-items: flex-end; overflow-y: auto; scrollbar-width: none; }
 .turn-rail::-webkit-scrollbar { display: none; }
 .turn-rail.has-earlier { -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 28px, #000 100%); mask-image: linear-gradient(to bottom, transparent 0%, #000 28px, #000 100%); }
-.turn-earlier-fade { width: 18px; padding: 2px 0 4px; flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 6.5px; border: 0; background: none; cursor: pointer; }
-.turn-earlier-fade span { display: block; width: 6px; height: 2.5px; border-radius: 99px; background: color-mix(in srgb, var(--muted) 42%, transparent); transition: background-color .14s ease; }
+.turn-earlier-fade { width: 20px; padding: 2px 0 4px; flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 7px; border: 0; background: none; cursor: pointer; }
+.turn-earlier-fade span { display: block; width: 8px; height: 3px; border-radius: 99px; background: color-mix(in srgb, var(--muted) 42%, transparent); transition: background-color .14s ease; }
 .turn-earlier-fade:hover span { background: var(--accent); }
-.turn-tick { width: 18px; height: 9px; padding: 0; flex: none; display: flex; align-items: center; justify-content: flex-end; border: 0; background: none; cursor: pointer; }
+.turn-tick { width: 20px; height: 10px; padding: 0; flex: none; display: flex; align-items: center; justify-content: flex-end; border: 0; background: none; cursor: pointer; }
 .turn-tick:focus-visible { outline-offset: 0; border-radius: 3px; }
-.turn-tick-bar { display: block; height: 2.5px; border-radius: 99px; background: color-mix(in srgb, var(--muted) 26%, transparent); transition: width .14s ease, background-color .14s ease; }
-.turn-tick.active .turn-tick-bar { background: color-mix(in srgb, var(--ink) 52%, transparent); }
+.turn-tick-bar { display: block; height: 3px; border-radius: 99px; background: color-mix(in srgb, var(--muted) 30%, transparent); transition: width .14s ease, background-color .14s ease; }
+.turn-tick.active .turn-tick-bar { background: color-mix(in srgb, var(--ink) 58%, transparent); }
 .turn-tick.hovered .turn-tick-bar { background: color-mix(in srgb, var(--ink) 85%, transparent); }
 .turn-popover { position: absolute; right: calc(100% + 10px); width: min(268px, calc(100vw - 88px)); padding: 11px 13px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); box-shadow: 0 8px 24px var(--shadow); pointer-events: none; transform: translateY(-50%); }
 .turn-popover-prompt { color: var(--ink); font-size: 12px; font-weight: 600; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
