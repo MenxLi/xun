@@ -132,14 +132,27 @@ ModelCapabilityOptions = set(['vision'])
 
 type ToolResultType = Result[JsonType | ConclusiveToolResult, ErrorInfo]
 
+# sentinel
+class NullState:
+    def __repr__(self) -> str:
+        return "<null>"
+
 @dataclass
 class ConclusiveToolResult(ToJson):
     """Tool result that ends the run: content/meta become the closing model message.
     The meta schema is a tool/display convention; core only transports it (plain JSON);
-    consumers narrow it with their own TypedDicts. Content is self-contained by contract; 
-    meta is display-only enrichment and reaches callers via display events."""
+    consumers narrow it with their own TypedDicts. Content is self-contained by contract;
+    meta is display-only enrichment and reaches callers via display events.
+    _view, once set via with_view, replaces the whole serialized form sent to the model."""
     content: str
     meta: dict[str, JsonType] = field(default_factory=dict)
+    _view: JsonType | NullState = field(init=False, default=NullState())
 
-    def to_json(self) -> dict[str, JsonType]:
+    def to_json(self) -> JsonType:
+        if not isinstance(self._view, NullState):
+            return self._view
         return {"content": self.content, "meta": dict(self.meta)}
+
+    def with_view(self, v: JsonType) -> Self:
+        self._view = v
+        return self

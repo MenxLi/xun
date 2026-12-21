@@ -1,6 +1,5 @@
 from typing import Callable, Literal
 from ..core.toolcall import tool_attr, ToolCallContext
-from ..core.types import ConclusiveToolResult
 
 @tool_attr(name="ask_preference")
 def framework_ask_user_preference(

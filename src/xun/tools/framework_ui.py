@@ -57,7 +57,7 @@ def framework_respond_with_ui(
     return ConclusiveToolResult(
         content=clean_title or "[UI]",
         meta=cast(dict[str, JsonType], UiMeta(ui={"html": html, "title": clean_title})),
-    )
+    ).with_view("OK")
 
 
 class ArtifactRef(TypedDict):
@@ -118,7 +118,7 @@ def framework_respond_with_artifacts(
         refs.append(out)
     # TypedDicts are statically incompatible with dict[str, JsonType] (invariance);
     # the payload is plain JSON at runtime, so widen once here for the core transport
-    return ConclusiveToolResult(content=content, meta=cast(dict[str, JsonType], ArtifactMeta(artifacts=refs)))
+    return ConclusiveToolResult(content=content, meta=cast(dict[str, JsonType], ArtifactMeta(artifacts=refs))).with_view("OK")
 
 
 def expose_ui_tools() -> list[Callable]:
