@@ -7,6 +7,7 @@ import ActionMenu from './ActionMenu.vue'
 import FilePreview from './FilePreview.vue'
 import FileInfoDialog from './FileInfoDialog.vue'
 import AppDialog from './AppDialog.vue'
+import OverlayScroll from './OverlayScroll.vue'
 import ResizeHandle from './ResizeHandle.vue'
 import UploadNotice from './UploadNotice.vue'
 import { api, errorMessage } from '../api'
@@ -502,7 +503,7 @@ function serveRemaining(server: ServeServer): string {
         <button class="icon-button danger" :title="t('files.serveStop')" @click="stopServing(server)"><Square :size="12" /></button>
       </div>
     </div>
-    <div class="file-list" :aria-busy="loading || uploading">
+    <OverlayScroll class="file-list" :aria-busy="loading || uploading">
       <div v-if="available === false" class="file-empty">{{ t('files.accessDisabled') }}</div>
       <div v-else-if="available && agentId && !loading && !entries.length && inlineAction === null" class="file-empty">{{ t('files.emptyFolder') }}</div>
       <div v-else-if="available && agentId && !loading && !filteredEntries.length && inlineAction === null" class="file-empty">{{ t('files.noMatches') }}</div>
@@ -527,7 +528,7 @@ function serveRemaining(server: ServeServer): string {
           <button class="icon-button" :title="t('files.fileActions')" :aria-expanded="activeMenu === 'entry' && activeEntry?.path === entry.path" @click="toggleMenu('entry', $event, entry)"><MoreHorizontal :size="15" /></button>
         </div>
       </div>
-    </div>
+    </OverlayScroll>
 
     <ActionMenu :anchor="menuAnchor" @close="closeMenu">
       <template v-if="activeMenu === 'toolbar'">

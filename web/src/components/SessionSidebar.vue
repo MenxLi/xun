@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { GitBranch, LoaderCircle, LogOut, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from 'lucide-vue-next'
 import ActionMenu from './ActionMenu.vue'
 import AppDialog from './AppDialog.vue'
+import OverlayScroll from './OverlayScroll.vue'
 import ResizeHandle from './ResizeHandle.vue'
 import { logout } from '../api'
 import { useSettingsStore } from '../stores/settings'
@@ -37,7 +38,7 @@ const visibleSessions = computed(() => {
 const renamingPath = ref<string | null>(null)
 const renameName = ref('')
 const renameInput = ref<HTMLInputElement>()
-const listRef = ref<HTMLElement | null>(null)
+const listRef = ref<InstanceType<typeof OverlayScroll> | null>(null)
 const draggingPath = ref<string | null>(null)
 const dropGap = ref<number | null>(null)
 let cleanupDrag: (() => void) | null = null
@@ -52,7 +53,7 @@ function setRenameInput(el: unknown, path: string) {
 }
 
 function computeDropGap(clientY: number): number | null {
-  const container = listRef.value
+  const container = listRef.value?.el
   if (!container || !draggingPath.value) return null
   const rows = container.querySelectorAll<HTMLElement>('.session-row')
   if (!rows.length) return null
@@ -119,7 +120,7 @@ function onRowPointerDown(session: SessionInfo, event: PointerEvent) {
       document.body.classList.add('reordering-sessions')
     }
     next.preventDefault()
-    const container = listRef.value
+    const container = listRef.value?.el
     if (container && container.scrollHeight > container.clientHeight) {
       const rect = container.getBoundingClientRect()
       if (next.clientY < rect.top + 28) container.scrollTop -= 8
@@ -237,7 +238,7 @@ function resizeWidth(delta: number) {
     </div>
 
     <div v-if="error" class="session-error">{{ error }}</div>
-    <nav ref="listRef" class="session-list" :aria-label="t('sessions.title')">
+    <OverlayScroll ref="listRef" tag="nav" class="session-list" :aria-label="t('sessions.title')">
       <div v-if="!visibleSessions.length" class="session-empty">{{ t('sessions.noSessionsFound') }}</div>
       <div
         v-for="(session, index) in visibleSessions"
@@ -280,7 +281,7 @@ function resizeWidth(delta: number) {
           </div>
         </template>
       </div>
-    </nav>
+    </OverlayScroll>
 
     <footer class="session-footer">
       <button class="session-logout" type="button" :title="t('sessions.logout')" @click="logoutOpen = true">
