@@ -139,6 +139,8 @@ class Conversation:
     
     def add_tool_result(self, tool_call_id: str, content: ToolResultType):
         """The tool call itself is recorded by the preceding assistant message."""
+        if content.is_err():
+            content = Result.Err(content.unwrap_err().without_exception())
         self.messages.append(ToolResultMessage(tool_call_id=tool_call_id, content=content))
 
     def pop_last_message_if_user(self) -> UserMessage | None:

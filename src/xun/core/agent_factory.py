@@ -85,15 +85,17 @@ def agent_run_factory(agent_getter: AgentGetterProtocol):
         task: str, 
         agent_t: AgentThread, 
         ) -> None:
-        """Worker body: never raises, so background threads always signal completion."""
         try:
             with agent_getter(param) as agent:
                 agent_t.agent = agent
                 agent_t.result = agent.instruct(task, _emit_event = False).execute(context = param.tool_context.value)
         except CancelledError as e:
-            agent_t.result = Result.Err(ErrorInfo(error=e.reason, details=e.reason))
+            agent_t.result = Result.Err(ErrorInfo.from_exception(e, details=e.reason))
+        except Exception as e:
+            agent_t.result = Result.Err(ErrorInfo.from_exception(e))
         except BaseException as e:
-            agent_t.result = Result.Err(ErrorInfo(error=str(e), details=repr(e)))
+            agent_t.result = Result.Err(ErrorInfo(error="Unexpected base exception", details=repr(e)))
+            raise
         finally:
             agent_t.finished.set()
     

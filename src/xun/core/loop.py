@@ -317,7 +317,7 @@ def _run_tool_calls(params: ExecutionLoopParams, message: ChatCompletionMessageW
                 # every tool_call in the assistant history gets a paired call/result event
                 agent.display_event(ToolCallEvent(tool_call_id=tool_id, tool_name=tool_name, args=arguments_json))
                 if repair_err is not None:
-                    tool_res = Result.Err(ErrorInfo(error="Failed to repair tool arguments", details=str(repair_err)))
+                    tool_res = Result.Err(ErrorInfo.from_exception(repair_err, error="Failed to repair tool arguments"))
                 else:
                     try:
                         tool_res = agent.toolbox.call_tool(
@@ -329,7 +329,7 @@ def _run_tool_calls(params: ExecutionLoopParams, message: ChatCompletionMessageW
                     except CancelledError:
                         raise
                     except Exception as e:
-                        tool_res = Result.Err(ErrorInfo(error="Tool pipeline failed", details=str(e)))
+                        tool_res = Result.Err(ErrorInfo.from_exception(e, error="Tool pipeline failed"))
 
                 agent.display_event(ToolResultEvent(
                     tool_call_id=tool_id,

@@ -28,10 +28,7 @@ def except_safe[**P](fn: Callable):
         except (KeyboardInterrupt, CancelledError):
             raise
         except Exception as exc:
-            return Result.Err(ErrorInfo(
-                error=str(exc),
-                details=repr(exc),
-            ))
+            return Result.Err(ErrorInfo.from_exception(exc))
 
     mark_except_safe_wrapper(wrapper)
     return wrapper

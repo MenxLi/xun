@@ -19,7 +19,7 @@ else:
     )
 
 import json
-from typing import Callable, Literal, Protocol, Self, Union, cast
+from typing import Callable, Literal, Protocol, Self, Union, NoReturn, cast
 from dataclasses import dataclass, field
 
 # These are not an abstract that must obey a specific inheritance,
@@ -106,6 +106,7 @@ class Result[T, E](ToJson):
 class ErrorInfo(ToJson, FromJson):
     error: str
     details: str
+    _exception: Exception | None = field(default=None, repr=False, compare=False)
 
     def to_json(self) -> dict[str, JsonType]:
         return {
@@ -120,7 +121,31 @@ class ErrorInfo(ToJson, FromJson):
         error, details = data.get("error"), data.get("details")
         if not isinstance(error, str) or not isinstance(details, str):
             raise TypeError("ErrorInfo payload requires string 'error' and 'details'")
-        return cls(error=error, details=details)
+        return cls(error=error, details=details, _exception=None)
+    
+    @classmethod
+    def from_exception(
+        cls, 
+        exc: Exception, 
+        error: str | None = None, 
+        details: str | None = None,
+    ) -> Self:
+        return cls(
+            error=error if error is not None else str(exc),
+            details=details if details is not None else repr(exc),
+            _exception=exc,
+        )
+    
+    def without_exception(self) -> "ErrorInfo":
+        """Return a copy of this ErrorInfo without the attached exception.
+        To avoid retaining traceback information that could lead to memory leaks.
+        """
+        return ErrorInfo(error=self.error, details=self.details, _exception=None)
+
+    def raise_me(self) -> NoReturn:
+        if self._exception is not None:
+            raise self._exception
+        raise RuntimeError(self.details or self.error)
 
 class CancelledError(Exception):
     def __init__(self, reason: str = "Operation was cancelled.") -> None:
