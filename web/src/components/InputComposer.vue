@@ -316,6 +316,7 @@ const hasContent = computed(() => Boolean(input.value.trim() || props.images.len
         :class="{ 'is-command': isCommand }"
         :placeholder="placeholder"
         :disabled="disabled"
+        :spellcheck="!isCommand"
         @compositionstart="handleCompositionStart"
         @compositionend="handleCompositionEnd"
         @keydown="handleKeydown"
