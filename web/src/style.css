@@ -111,6 +111,29 @@ body.reordering-sessions .session-actions { display: none !important; }
 .settings-links { display: flex; align-items: center; gap: 4px; }
 .settings-version { padding: 0 3px; color: var(--muted); font: 400 9px/1 'Fira Code', monospace; opacity: .7; user-select: text; }
 .settings-footer .icon-button { width: 22px; height: 22px; border-radius: 4px; }
+.proxy-wrap { position: relative; }
+.icon-button.proxy-trigger { position: relative; }
+.proxy-count { position: absolute; top: 1px; right: 1px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; background: var(--accent); color: var(--paper); font: 700 9px/1 'Fira Code', monospace; box-shadow: 0 0 0 1.5px var(--paper); pointer-events: none; }
+.proxy-menu { width: 320px; padding: 10px; }
+.proxy-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.proxy-header .settings-label { padding-bottom: 4px; }
+.proxy-active-ports { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--accent); font: 500 10px/1 'Fira Code', monospace; }
+.proxy-hint { margin: 0 0 8px; padding: 0 5px; color: var(--muted); font-size: 11px; line-height: 1.4; }
+.proxy-form { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; margin-bottom: 8px; }
+.proxy-form input, .proxy-form select { height: 30px; min-width: 0; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); font: 11px/1 'Fira Code', monospace; }
+.proxy-form input:focus, .proxy-form select:focus { outline: none; border-color: var(--accent); }
+.proxy-submit { height: 30px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--accent); color: var(--paper); font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.proxy-submit:hover:not(:disabled) { filter: brightness(1.06); }
+.proxy-submit:disabled { opacity: .45; cursor: default; }
+.proxy-error { margin: 0 0 8px; padding: 5px 7px; border-radius: 6px; background: color-mix(in srgb, var(--danger) 10%, transparent); color: var(--danger); font-size: 11px; line-height: 1.4; }
+.proxy-list { display: grid; gap: 4px; max-height: 220px; overflow-y: auto; }
+.proxy-row { display: flex; align-items: center; gap: 4px; padding: 4px 5px 4px 8px; border: 1px solid var(--line-soft); border-radius: 7px; background: var(--panel); }
+.proxy-link { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 5px; color: var(--ink); text-decoration: none; font: 500 11px/1.3 'Fira Code', monospace; }
+.proxy-link:hover { color: var(--accent); }
+.proxy-expiry { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); font: 10px/1 'Fira Code', monospace; white-space: nowrap; }
+.proxy-expiry.soon { color: var(--warm); }
+.proxy-row .icon-button { width: 24px; height: 24px; border-radius: 5px; }
+.proxy-empty { margin: 4px 0 2px; padding: 4px 5px; color: var(--muted); font-size: 11px; }
 .icon-button { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 6px; display: inline-grid; place-items: center; color: var(--muted); background: transparent; cursor: pointer; text-decoration: none; }
 .icon-button.active { color: var(--accent); background: var(--accent-soft); }
 .flame-toggle { width: 26px; height: 26px; }

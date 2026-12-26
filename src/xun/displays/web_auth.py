@@ -91,6 +91,7 @@ def install_auth(
     base_path: str,
     session_path: str,
     docs_path: str,
+    proxy_path: str = "",
 ) -> None:
     signing_key = _cookie_signing_key(token)
     chat_path = f"{base_path}/chat"
@@ -191,6 +192,16 @@ def install_auth(
             if root_path and request_path.startswith(root_path):
                 request_path = request_path[len(root_path):] or "/"
             mount_path = request_path.rstrip("/")
+            if (
+                proxy_path
+                and ".." not in request_path.split("/")
+                and (request_path == proxy_path or request_path.startswith(f"{proxy_path}/"))
+            ):
+                # Port proxies are intentionally unauthenticated (and must never emit
+                # xun_web_token cookie refreshes onto upstream responses).
+                await app(scope, receive, log_non_success_response)
+                return
+
             is_get_head = scope["type"] == "http" and scope.get("method") in {"GET", "HEAD"}
             if is_get_head and mount_path == base_path:
                 query = f"?{connection.url.query}" if connection.url.query else ""

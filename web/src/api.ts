@@ -1,4 +1,4 @@
-import type { AgentInfo, CommandInfo, DisplayEvent, FileListing, ImageDescriptor, ModelCapabilities, PathInfo, PendingPrompt, SavedFile, ServeServer, SessionInfo, SessionList, SteeringItem, WebConfig } from './types'
+import type { AgentInfo, CommandInfo, DisplayEvent, FileListing, ImageDescriptor, ModelCapabilities, PathInfo, PendingPrompt, PortProxy, SavedFile, ServeServer, SessionInfo, SessionList, SteeringItem, WebConfig } from './types'
 import i18n from './i18n'
 
 const configuredServiceRoot = import.meta.env.VITE_XUN_BASE_PATH as string | undefined
@@ -17,6 +17,10 @@ export function configureSession(path: string): void {
 
 function sessionUrl(): string {
   return `${serviceRoot}/api/sessions`
+}
+
+function proxyUrl(): string {
+  return `${serviceRoot}/api/proxies`
 }
 
 export function chatUrl(sessionPath: string): string {
@@ -207,4 +211,22 @@ export const api = {
     request<{ stopped: boolean }>(appUrl(`/api/serve/${encodeURIComponent(agentId)}/${encodeURIComponent(key)}/stop`), { method: 'POST' }),
   serveHref: (server: ServeServer) =>
     new URL(appUrl(server.url), location.origin).href,
+  proxies: () =>
+    request<{ proxies: PortProxy[] }>(proxyUrl()),
+  startProxy: (port: number, ttl: number) =>
+    request<PortProxy>(`${proxyUrl()}/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ port, ttl }),
+    }),
+  renewProxy: (id: string, ttl?: number) =>
+    request<PortProxy>(`${proxyUrl()}/${encodeURIComponent(id)}/renew`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(ttl == null ? {} : { ttl }),
+    }),
+  stopProxy: (id: string) =>
+    request<{ stopped: boolean }>(`${proxyUrl()}/${encodeURIComponent(id)}/stop`, { method: 'POST' }),
+  proxyHref: (proxy: PortProxy) =>
+    new URL(proxy.url, location.origin).href,
 }

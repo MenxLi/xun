@@ -28,6 +28,7 @@ from ..core.config import ASSET_DIR
 from ..session import DurableSession
 from .web_auth import install_auth
 from .web_display import WebDisplay
+from .web_proxy import PortProxyManager, install_port_proxy
 
 
 _DEFAULT_WEB_ASSETS = ASSET_DIR / "web"
@@ -222,6 +223,12 @@ class WebDisplayService:
         self.docs_path = f"{self.base_path}/docs"
         self.session_path = f"{self.base_path}/session"
         self.sessions_api_path = f"{self.base_path}/api/sessions"
+        self.proxy_path = f"{self.base_path}/p"
+        self.proxies_api_path = f"{self.base_path}/api/proxies"
+        self._port_proxies = PortProxyManager(
+            base_path=self.base_path,
+            forbidden_port=lambda: self.port,
+        )
 
         self._sessions: dict[str, _Mounted] = {}
         self._session_factory = session_factory
@@ -259,6 +266,7 @@ class WebDisplayService:
             ),
         )
         self._configure_sessions()
+        install_port_proxy(self.app, self._port_proxies, api_path=self.proxies_api_path)
         self._configure_chat(assets_dir)
         self._configure_docs(docs_dir)
         install_auth(
@@ -267,6 +275,7 @@ class WebDisplayService:
             base_path=self.base_path,
             session_path=self.session_path,
             docs_path=self.docs_path,
+            proxy_path=self.proxy_path,
         )
 
     def _configure_chat(self, assets_dir: Path) -> None:
@@ -530,6 +539,7 @@ class WebDisplayService:
         # displays attach to the loop lazily, on first request: resting sessions
         # must not be woken just because the service started.
         self._loop = asyncio.get_running_loop()
+        await self._port_proxies.open()
         sweeper = asyncio.create_task(self._residency_sweeper())
         self._started.set()
         try:
@@ -538,6 +548,7 @@ class WebDisplayService:
             sweeper.cancel()
             with suppress(asyncio.CancelledError):
                 await sweeper
+            await self._port_proxies.close()
             sessions: list[WebSession] = []
             with self._session_lock:
                 self._loop = None

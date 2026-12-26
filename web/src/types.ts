@@ -171,6 +171,14 @@ export interface ServeServer {
   expires_at: number
 }
 
+export interface PortProxy {
+  id: string
+  port: number
+  url: string
+  expires_at: number
+  ttl: number
+}
+
 export interface WebConfig {
   expose_files: boolean
 }

@@ -8,6 +8,7 @@ import InputComposer from './components/InputComposer.vue'
 import EventStream from './components/EventStream.vue'
 import FlameView from './components/FlameView.vue'
 import FileBrowser from './components/FileBrowser.vue'
+import PortProxyMenu from './components/PortProxyMenu.vue'
 import PromptCard from './components/PromptCard.vue'
 import SessionSidebar from './components/SessionSidebar.vue'
 import SteeringCard from './components/SteeringCard.vue'
@@ -33,7 +34,7 @@ const flameOpen = ref(false)
 const commands = ref<CommandInfo[]>([])
 const connected = ref(false)
 const exposeFiles = ref<boolean | null>(null)
-const settingsOpen = ref(false)
+const topbarMenu = ref<'settings' | 'proxy' | null>(null)
 const sessions = ref<SessionInfo[]>([])
 const canManageSessions = ref(false)
 const canForkSessions = ref(false)
@@ -790,7 +791,7 @@ onBeforeUnmount(() => {
     </Transition>
 
     <main class="chat-shell">
-      <header class="topbar" :class="{ 'settings-open': settingsOpen }">
+      <header class="topbar" :class="{ 'settings-open': topbarMenu !== null }">
         <div class="brand">
           <button class="icon-button" :title="showSessions ? t('app.hideSessions') : t('app.showSessions')" @click="toggleSessions">
             <PanelLeftClose v-if="showSessions" :size="18" />
@@ -815,9 +816,10 @@ onBeforeUnmount(() => {
         </div>
         <div class="topbar-actions">
           <span class="connection" :class="{ connected }" :title="connected ? t('app.connected') : t('app.reconnecting')"><span class="connection-dot" /><span class="connection-text">{{ connected ? t('app.connected') : t('app.reconnecting') }}</span></span>
+          <PortProxyMenu :open="topbarMenu === 'proxy'" @toggle="topbarMenu = topbarMenu === 'proxy' ? null : 'proxy'" @close="topbarMenu = null" />
           <div class="settings-wrap">
-            <button class="icon-button" :title="t('app.displaySettings')" :aria-label="t('app.displaySettings')" :aria-expanded="settingsOpen" @click="settingsOpen = !settingsOpen"><Settings :size="17" /></button>
-            <div v-if="settingsOpen" class="settings-menu">
+            <button class="icon-button" :title="t('app.displaySettings')" :aria-label="t('app.displaySettings')" :aria-expanded="topbarMenu === 'settings'" @click="topbarMenu = topbarMenu === 'settings' ? null : 'settings'"><Settings :size="17" /></button>
+            <div v-if="topbarMenu === 'settings'" class="settings-menu">
               <span class="settings-label">{{ t('app.theme') }}</span>
               <div class="theme-options">
                 <button v-for="option in themeOptions" :key="option.value" :class="{ selected: settings.theme === option.value }" @click="settings.theme = option.value">
@@ -911,7 +913,7 @@ onBeforeUnmount(() => {
     <Transition name="scrim-fade">
       <div v-if="narrowLayout && showFiles" class="mobile-scrim workspace-scrim" @click="closeFiles" />
     </Transition>
-    <div v-if="settingsOpen" class="settings-scrim" @click="settingsOpen = false" />
+    <div v-if="topbarMenu !== null" class="settings-scrim" @click="topbarMenu = null" />
     <Transition name="sidebar-right">
       <FileBrowser v-if="showFiles" ref="fileBrowser" v-model:state="browserState" :agents="agents" :agent-id="selectedAgentId" :available="exposeFiles" :session-key="currentSessionPath" @close="closeFiles" />
     </Transition>

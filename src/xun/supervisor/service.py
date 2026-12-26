@@ -7,6 +7,7 @@ from dataclasses import replace
 from aiohttp import ClientError, ClientSession, ClientTimeout, WSMsgType, web
 from rich.console import Console
 
+from ..displays.proxy import filter_request_headers, filter_response_headers
 from .runtime import ContainerManager, ManagedContainer
 from .users import UserStore
 
@@ -106,25 +107,6 @@ class Supervisor:
             await asyncio.to_thread(self.backend.close)
 
 
-_HOP_BY_HOP_HEADERS = {
-    "connection",
-    "keep-alive",
-    "proxy-authenticate",
-    "proxy-authorization",
-    "te",
-    "trailer",
-    "transfer-encoding",
-    "upgrade",
-}
-_WEBSOCKET_HEADERS = {
-    "sec-websocket-accept",
-    "sec-websocket-extensions",
-    "sec-websocket-key",
-    "sec-websocket-protocol",
-    "sec-websocket-version",
-}
-
-
 class Multiplexer:
     def __init__(
         self,
@@ -187,21 +169,13 @@ class Multiplexer:
 
     @staticmethod
     def _request_headers(request: web.Request, *, websocket: bool = False) -> list[tuple[str, str]]:
-        blocked = _HOP_BY_HOP_HEADERS | {"host"}
-        if websocket:
-            blocked |= _WEBSOCKET_HEADERS
-        headers = [
-            (key, value)
-            for key, value in request.headers.items()
-            if key.lower() not in blocked
-        ]
-        headers += [
-            ("X-Forwarded-Host", request.host),
-            ("X-Forwarded-Proto", request.scheme),
-        ]
-        if request.remote:
-            headers.append(("X-Forwarded-For", request.remote))
-        return headers
+        return filter_request_headers(
+            request.headers.items(),
+            host=request.host,
+            scheme=request.scheme,
+            remote=request.remote,
+            websocket=websocket,
+        )
 
     async def handle(self, request: web.Request) -> web.StreamResponse:
         name = request.path.lstrip("/").split("/", 1)[0]
@@ -225,11 +199,7 @@ class Multiplexer:
                 data=request.content.iter_any(),
                 allow_redirects=False,
             ) as upstream:
-                headers = [
-                    (key, value)
-                    for key, value in upstream.headers.items()
-                    if key.lower() not in _HOP_BY_HOP_HEADERS
-                ]
+                headers = filter_response_headers(upstream.headers.items())
                 if not 200 <= upstream.status < 300:
                     print(f"{request.method} {request.path} -> {upstream.status}")
                 response = web.StreamResponse(
