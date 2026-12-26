@@ -261,7 +261,7 @@ class Agent(
         self: AliveT,
         instruction: str,
         images: Sequence[str | Image] | None = None,
-        _emit_event: bool = True,
+        _emit_event: bool = True,   # TODO: make this public?
     ) -> AliveT:
         self.conversation.add_user_message(instruction, images=images)
         if _emit_event:

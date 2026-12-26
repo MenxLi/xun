@@ -3,7 +3,7 @@
 from xun import ExtensionContext, Command, Agent
 
 TEMPLATE = """
-Starting now, operate as the Coordinator in Supervisor Mode. 
+Now, operate as the Coordinator in Supervisor Mode. 
 Focus on achieving the final goal below and delivering a high-quality result. 
 Do not do the substantive work yourself; delegate it to sub-agents, and may invoke parallel calls for tasks that do not depend on each other. 
 You cannot see their internal execution, so always require each sub-agent to return a concise summary with the deliverable and key evidence.
@@ -30,7 +30,10 @@ def setup_extension(ctx: ExtensionContext):
         """
         if not (goal_str := " ".join(goal).strip()):
             raise ValueError("Usage: /supervise <goal>")
-        agent.instruct(TEMPLATE.replace("{{GOAL}}", goal_str))
+        agent.instruct(
+            TEMPLATE.replace("{{GOAL}}", goal_str), 
+            _emit_event = False
+            ).execute()
 
     ctx.agent.command.register(
         Command(
