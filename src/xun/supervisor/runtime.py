@@ -48,21 +48,35 @@ def sync_home(source: Path | None, target: Path) -> None:
     """Replace the supervisor-managed files of a mounted user home.
     Everything outside `HOME_COPY_INCLUDE` is user-owned and outlives every container."""
     target.mkdir(parents=True, exist_ok=True)
+    incoming = {
+        child.name: child
+        for child in (source.iterdir() if source is not None and source.is_dir() else ())
+        if child.name in HOME_COPY_INCLUDE
+    }
     for name in HOME_COPY_INCLUDE:
         managed = target / name
-        if managed.is_symlink() or managed.is_file():
-            managed.unlink(missing_ok=True)
-        elif managed.is_dir():
-            shutil.rmtree(managed)
-    if source is None or not source.is_dir():
-        return
-    for child in source.iterdir():
-        if child.name not in HOME_COPY_INCLUDE:
-            continue
-        if child.is_dir():
-            shutil.copytree(child, target / child.name)  # copies through symlinks: the host extensions/ may be one
+        child = incoming.get(name)
+        if child is None:
+            if managed.is_symlink() or managed.is_file():
+                managed.unlink(missing_ok=True)
+            elif managed.is_dir():
+                shutil.rmtree(managed)
+        elif child.is_dir():
+            if managed.is_symlink() or managed.is_file():
+                managed.unlink(missing_ok=True)
+            elif managed.is_dir():
+                shutil.rmtree(managed)
+            shutil.copytree(child, managed)  # copies through symlinks: the host extensions/ may be one
         else:
-            shutil.copy2(child, target / child.name)
+            if managed.is_dir() and not managed.is_symlink():
+                shutil.rmtree(managed)
+            tmp = target / f".{name}.{secrets.token_hex(4)}.tmp"
+            try:
+                shutil.copy2(child, tmp)
+                tmp.replace(managed)
+            except BaseException:
+                tmp.unlink(missing_ok=True)
+                raise
 
 
 def start_attached(container: DockerContainer, *, interactive: bool) -> None:
