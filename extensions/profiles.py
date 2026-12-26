@@ -15,17 +15,16 @@ def _load(path: Path) -> Profiles:
 def _save(path: Path, data: Profiles) -> None:
     path.write_text(json.dumps(data, indent=1))
 
-def _add(path: Path, agent: Agent[Agent.T.Init], args: list[str]) -> None:
-    """Save the /config arguments under a profile name.
+def _set(path: Path, agent: Agent[Agent.T.Init], args: list[str]) -> None:
+    """Save the /config arguments under a profile name, replacing any
+    existing profile of the same name.
 
-    Usage: add <name> <values...>
+    Usage: set <name> <values...>
     """
     if len(args) < 2:
-        raise ValueError("Usage: profiles add <name> <values...>")
+        raise ValueError("Usage: profiles set <name> <values...>")
     name, values = args[0], args[1:]
     profiles = _load(path)
-    if name in profiles:
-        raise ValueError(f"Profile '{name}' already exists.")
     profiles[name] = values
     _save(path, profiles)
 
@@ -88,7 +87,7 @@ def setup_extension(ctx: ExtensionContext):
 
     path = ctx.data_dir() / "profiles.json"
     registry = CommandRegistry().register(
-        Command(name="add", handler=lambda agent, args: _add(path, agent, args),
+        Command(name="set", handler=lambda agent, args: _set(path, agent, args),
                 description="Save the /config arguments under a profile name."),
         Command(name="del", handler=lambda agent, args: _del(path, agent, args),
                 description="Delete a profile."),
