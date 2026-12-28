@@ -42,15 +42,18 @@ class Supervisor:
                 and container.token == user.token
                 and container.generation == user.generation
             )
-            running = unchanged and await asyncio.to_thread(self.backend.is_running, container)
-            if not running:
-                reason = "user removed" if user is None else "stale token or generation" if not unchanged else "container exited"
-                await asyncio.to_thread(self.backend.stop, container)
-                del self.active[name]
-                _console.print(f"[yellow]Stopped container for {name} ({reason}).[/yellow]")
-            else:
-                assert user is not None
-                self.active[name] = await self._sync_paused(name, container, user.paused)
+            try:
+                running = unchanged and await asyncio.to_thread(self.backend.is_running, container)
+                if not running:
+                    reason = "user removed" if user is None else "stale token or generation" if not unchanged else "container exited"
+                    await asyncio.to_thread(self.backend.stop, container)
+                    del self.active[name]
+                    _console.print(f"[yellow]Stopped container for {name} ({reason}).[/yellow]")
+                else:
+                    assert user is not None
+                    self.active[name] = await self._sync_paused(name, container, user.paused)
+            except Exception as error:
+                _console.print(f"[red]Failed to reconcile container for {name}: {error}[/red]")
 
         for name, user in users.items():
             if name in self.active:

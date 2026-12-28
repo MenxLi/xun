@@ -10,7 +10,7 @@ from aiohttp import WSMsgType, web
 from aiohttp.test_utils import TestClient, TestServer
 from docker.errors import NotFound
 
-from xun.supervisor.runtime import DockerManager, ManagedContainer
+from xun.supervisor.runtime import DockerManager, ManagedContainer, sync_home
 from xun.supervisor.service import Multiplexer, Supervisor
 from xun.supervisor.users import User, UserStore
 from xun.core.util import resolve_environment, parse_env_option
@@ -284,6 +284,23 @@ class DockerManagerTest(unittest.TestCase):
         client.containers.get.return_value.pause.assert_called_once_with()
         client.containers.get.return_value.unpause.assert_called_once_with()
 
+    def test_sync_home_skips_pycache_and_keeps_existing_files_on_copy_error(self) -> None:
+        with TemporaryDirectory() as directory:
+            source, target = Path(directory, "src"), Path(directory, "dst")
+            (source / "extensions" / "__pycache__").mkdir(parents=True)
+            (source / "extensions" / "ext.py").write_text("x = 1", encoding="utf-8")
+            (source / "extensions" / "__pycache__" / "ext.cpython-312.pyc").write_bytes(b"pyc")
+
+            sync_home(source, target)
+            self.assertTrue((target / "extensions" / "ext.py").is_file())
+            self.assertFalse((target / "extensions" / "__pycache__").exists())
+
+            with patch("xun.supervisor.runtime.shutil.copytree", side_effect=OSError("boom")):
+                with self.assertRaises(OSError):
+                    sync_home(source, target)
+            self.assertEqual((target / "extensions" / "ext.py").read_text(encoding="utf-8"), "x = 1")
+            self.assertEqual(list(target.glob(".sync-*")), [])
+
 
 class _Docker:
     def __init__(self) -> None:
@@ -384,6 +401,31 @@ class SupervisorTest(unittest.IsolatedAsyncioTestCase):
             # pruning runs once per supervisor lifetime
             await supervisor.reconcile()
             self.assertEqual(len(docker.pruned), 1)
+
+    async def test_reconcile_isolates_stop_failure_to_one_user(self) -> None:
+        with TemporaryDirectory() as directory:
+            store = UserStore(Path(directory) / "xunx.db")
+            store.add("alice")
+            store.add("bob")
+            docker = _Docker()
+            supervisor = Supervisor(store, docker, interval=1)
+            await supervisor.reconcile()
+
+            store.upgrade("alice")
+            store.upgrade("bob")
+            original_stop = docker.stop
+
+            def flaky_stop(container: ManagedContainer) -> None:
+                if container.id == "container-alice":
+                    raise RuntimeError("409 conflict")
+                original_stop(container)
+
+            docker.stop = flaky_stop  # type: ignore[method-assign]
+            with patch("sys.stderr"):
+                await supervisor.reconcile()
+
+            self.assertEqual(supervisor.active["alice"].generation, 0)
+            self.assertEqual(supervisor.active["bob"].generation, 1)
 
     async def test_pause_and_resume_without_recreating_container(self) -> None:
         with TemporaryDirectory() as directory:

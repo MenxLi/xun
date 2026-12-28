@@ -12,12 +12,12 @@ import threading
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
-from tempfile import SpooledTemporaryFile
+from tempfile import SpooledTemporaryFile, TemporaryDirectory
 from typing import Protocol, cast
 
 import docker
 from docker.client import DockerClient
-from docker.errors import NotFound
+from docker.errors import APIError, NotFound
 from docker.models.containers import Container as DockerContainer
 from rich.console import Console
 
@@ -48,35 +48,31 @@ def sync_home(source: Path | None, target: Path) -> None:
     """Replace the supervisor-managed files of a mounted user home.
     Everything outside `HOME_COPY_INCLUDE` is user-owned and outlives every container."""
     target.mkdir(parents=True, exist_ok=True)
-    incoming = {
-        child.name: child
-        for child in (source.iterdir() if source is not None and source.is_dir() else ())
-        if child.name in HOME_COPY_INCLUDE
-    }
-    for name in HOME_COPY_INCLUDE:
-        managed = target / name
-        child = incoming.get(name)
-        if child is None:
-            if managed.is_symlink() or managed.is_file():
-                managed.unlink(missing_ok=True)
-            elif managed.is_dir():
-                shutil.rmtree(managed)
-        elif child.is_dir():
-            if managed.is_symlink() or managed.is_file():
-                managed.unlink(missing_ok=True)
-            elif managed.is_dir():
-                shutil.rmtree(managed)
-            shutil.copytree(child, managed)  # copies through symlinks: the host extensions/ may be one
-        else:
-            if managed.is_dir() and not managed.is_symlink():
-                shutil.rmtree(managed)
-            tmp = target / f".{name}.{secrets.token_hex(4)}.tmp"
-            try:
-                shutil.copy2(child, tmp)
-                tmp.replace(managed)
-            except BaseException:
-                tmp.unlink(missing_ok=True)
-                raise
+    with TemporaryDirectory(prefix=".sync-", dir=target) as tmp:
+        staging = Path(tmp)
+        if source is not None and source.is_dir():
+            ignore = shutil.ignore_patterns("__pycache__", "*.pyc")
+            for child in source.iterdir():
+                if child.name not in HOME_COPY_INCLUDE:
+                    continue
+                if child.is_dir():
+                    shutil.copytree(child, staging / child.name, ignore=ignore)  # copies through symlinks: the host extensions/ may be one
+                else:
+                    shutil.copy2(child, staging / child.name)
+        for name in HOME_COPY_INCLUDE:
+            managed = target / name
+            staged = staging / name
+            if staged.is_file():
+                if managed.is_dir() and not managed.is_symlink():
+                    shutil.rmtree(managed)
+                staged.replace(managed)
+            else:
+                if managed.is_symlink() or managed.is_file():
+                    managed.unlink(missing_ok=True)
+                elif managed.is_dir():
+                    shutil.rmtree(managed)
+                if staged.exists():
+                    staged.rename(managed)
 
 
 def start_attached(container: DockerContainer, *, interactive: bool) -> None:
@@ -204,9 +200,9 @@ class DockerManager:
         container_env = resolve_environment(self.env_patterns, self.env_set, exclude={"XUN_HOME", "_XUN_USERNAME"})
         container_env["_XUN_USERNAME"] = user.name
         home = self.homes_dir / user.name if self.homes_dir is not None else None
-        if home is not None:
-            sync_home(self.copy_home_from, home)
         try:
+            if home is not None:
+                sync_home(self.copy_home_from, home)
             container = self.client.containers.create(
                 image=self.image,
                 command=[
@@ -214,7 +210,6 @@ class DockerManager:
                     f"--token={user.token}", "--base-path", user.base_path,
                 ],
                 name=name,
-                auto_remove=True,
                 ports={f"{port}/tcp": ("127.0.0.1", port)},
                 volumes={str(home): {"bind": "/xun", "mode": "rw"}} if home is not None else None,
                 environment=container_env,
@@ -254,6 +249,8 @@ class DockerManager:
         attrs = container.attrs
         status = attrs.get("State", {}).get("Status")
         if status not in {"running", "paused"}:
+            with suppress(NotFound):
+                container.remove(force=True)
             return None
         port = _published_port(attrs)
         container_id = attrs.get("Id")
@@ -274,10 +271,12 @@ class DockerManager:
         )
 
     def stop(self, container: ManagedContainer) -> None:
-        try:
-            self.client.containers.get(container.id).remove(force=True)
-        except NotFound:
-            pass
+        with suppress(NotFound):
+            target = self.client.containers.get(container.id)
+            if not container.paused:
+                with suppress(APIError):
+                    target.stop(timeout=5)
+            target.remove(force=True)
         self.used_ports.discard(container.port)
 
     def is_running(self, container: ManagedContainer) -> bool:

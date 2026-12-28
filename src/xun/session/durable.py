@@ -170,13 +170,18 @@ class DurableSession[D: DisplayAbstract]:
             raise RuntimeError("Session already ended")
         if self._live is None:
             event_store = DBEventStore(self.directory / "events.db")
-            display, agents = self._factory(event_store, _agent_stores(self.directory))
-            if display.event_store is not event_store:
-                raise RuntimeError("Display's event store does not match the session's event store")
-            self._live = _Live(event_store, display)
-            with display.event_filter(lambda e: None if isinstance(e.payload, AgentBindEvent) else e):
-                for agent in agents:
-                    self._adopt(agent)
+            try:
+                display, agents = self._factory(event_store, _agent_stores(self.directory))
+                if display.event_store is not event_store:
+                    raise RuntimeError("Display's event store does not match the session's event store")
+                self._live = _Live(event_store, display)
+                with display.event_filter(lambda e: None if isinstance(e.payload, AgentBindEvent) else e):
+                    for agent in agents:
+                        self._adopt(agent)
+            except BaseException:
+                self._live = None
+                event_store.close()
+                raise
         return self._live
 
     def offload(self) -> None:
