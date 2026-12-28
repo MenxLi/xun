@@ -405,7 +405,7 @@ onBeforeUnmount(() => window.clearTimeout(copyTimer))
         </section>
 
         <div v-else-if="item.data.name === 'UserCommandEvent'" class="command-invocation">
-          <Terminal :size="13" /> /{{ item.data.payload.name }}<span v-if="item.data.payload.arguments"> {{ item.data.payload.arguments }}</span>
+          <Terminal :size="13" /><span>/{{ item.data.payload.name }}<template v-if="item.data.payload.arguments"> {{ item.data.payload.arguments }}</template></span>
         </div>
 
         <section v-else-if="item.data.name === 'HTMLInfoEvent'" class="html-info-result">

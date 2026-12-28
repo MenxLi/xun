@@ -341,7 +341,9 @@ body.reordering-sessions .session-actions { display: none !important; }
 .tool-detail { margin: 0 0 8px 17px; }
 .tool-detail > span { display: block; margin: 8px 0 4px; color: var(--muted); font-size: 9px; text-transform: uppercase; }
 .tool-detail pre { margin: 0; }
-.command-invocation { margin: -4px 0 16px; display: flex; align-items: center; gap: 5px; color: var(--muted); font: 11px/1.5 'Fira Code', monospace; }
+.command-invocation { margin: -4px 0 16px; display: flex; align-items: flex-start; gap: 5px; color: var(--muted); font: 11px/1.5 'Fira Code', monospace; }
+.command-invocation > svg { flex-shrink: 0; margin-top: 2px; }
+.command-invocation > span { min-width: 0; overflow-wrap: anywhere; }
 .reasoning { margin: -2px 0 0; color: var(--muted); }
 .reasoning > summary { padding: 2px 0; opacity: .65; font: 400 10px/1.4 'Manrope', sans-serif; }
 .reasoning > summary:hover { opacity: 1; }
