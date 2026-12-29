@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CornerDownRight, File, Folder, ImagePlus, Send, Square, X } from 'lucide-vue-next'
 import { api } from '../api'
+import { matchFileQuery, tokenizeComposer } from '../composerTokens'
 import { useInputHistoryStore } from '../stores/inputHistory'
 import type { CommandInfo, FileEntry } from '../types'
 
@@ -71,36 +72,32 @@ const input = computed({
   set: value => emit('update:modelValue', value),
 })
 const textarea = ref<HTMLTextAreaElement>()
+const backdrop = ref<HTMLElement>()
 const imageInput = ref<HTMLInputElement>()
 const menu = ref<HTMLElement>()
 const cursor = ref(0)
 const files = ref<FileEntry[]>([])
+const knownFiles = ref(new Set<string>())
+const knownDirectories = ref(new Set<string>())
 const menuDismissed = ref(false)
-let composing = false
+const composing = ref(false)
 let fileRequest = 0
 
 function handleCompositionStart() {
-  composing = true
+  composing.value = true
 }
 
 function handleCompositionEnd() {
-  composing = false
+  composing.value = false
 }
 
+const commandNames = computed(() => new Set(props.commands.map(c => c.name)))
+const segments = computed(() => tokenizeComposer(input.value, commandNames.value, knownFiles.value))
 const commandQuery = computed(() => input.value.match(/^\/([^\s]*)$/)?.[1].toLowerCase() ?? null)
-const fileQuery = computed(() => {
-  if (!props.filesAvailable) return null
-  const position = Math.min(cursor.value, input.value.length)
-  const match = input.value.slice(0, position).match(/@([^\s@]*)$/)
-  if (!match) return null
-  const value = match[1]
-  const slash = value.lastIndexOf('/')
-  return {
-    directory: slash === -1 ? '' : value.slice(0, slash),
-    query: value.slice(slash + 1).toLowerCase(),
-    start: position - value.length - 1,
-    end: position,
-  }
+const fileQuery = computed(() => props.filesAvailable ? matchFileQuery(input.value, cursor.value, knownDirectories.value) : null)
+watch(() => props.agentId, () => {
+  knownFiles.value.clear()
+  knownDirectories.value.clear()
 })
 watch(
   [() => fileQuery.value?.directory ?? null, () => props.agentId, () => props.filesAvailable],
@@ -110,7 +107,13 @@ watch(
     if (directory === null || !agentId || !available) return
     try {
       const listing = await api.files(agentId, directory)
-      if (request === fileRequest) files.value = listing.entries
+      if (request === fileRequest) {
+        files.value = listing.entries
+        for (const entry of listing.entries) {
+          if (entry.kind === 'directory') knownDirectories.value.add(entry.path)
+          else knownFiles.value.add(entry.path)
+        }
+      }
     } catch {
       if (request === fileRequest) files.value = []
     }
@@ -167,11 +170,16 @@ watch(selectedOption, () => nextTick(() => {
   }
 }))
 
+function syncScroll() {
+  if (backdrop.value && textarea.value) backdrop.value.scrollTop = textarea.value.scrollTop
+}
+
 function resize() {
   const area = textarea.value
   if (!area) return
   area.style.height = 'auto'
   area.style.height = `${Math.min(area.scrollHeight, 180)}px`
+  syncScroll()
 }
 watch(input, () => {
   menuDismissed.value = false
@@ -190,6 +198,8 @@ function chooseCommand(command: CommandInfo) {
 function chooseFile(file: FileEntry) {
   const match = fileQuery.value
   if (!match) return
+  if (file.kind === 'directory') knownDirectories.value.add(file.path)
+  else knownFiles.value.add(file.path)
   const before = input.value.slice(0, match.start)
   const after = input.value.slice(match.end)
   const suffix = file.kind === 'directory' ? '/' : (!after || !/^\s/.test(after) ? ' ' : '')
@@ -210,7 +220,7 @@ function updateCursor() {
 }
 
 function handleKeydown(event: KeyboardEvent) {
-  if (composing || event.isComposing) return
+  if (composing.value || event.isComposing) return
   const { key } = event
   if (key === 'Escape' && menuKind.value) {
     event.preventDefault()
@@ -309,22 +319,25 @@ const hasContent = computed(() => Boolean(input.value.trim() || props.images.len
     <div class="composer">
       <input v-if="supportsVision" ref="imageInput" class="visually-hidden" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple @change="selectImages">
       <button v-if="supportsVision" class="attach-button" type="button" :title="t('composer.attachImages')" :disabled="sending || images.length >= 8" @click="imageInput?.click()"><ImagePlus :size="18" /></button>
-      <textarea
-        ref="textarea"
-        v-model="input"
-        rows="1"
-        :class="{ 'is-command': isCommand }"
-        :placeholder="placeholder"
-        :disabled="disabled"
-        :spellcheck="!isCommand"
-        @compositionstart="handleCompositionStart"
-        @compositionend="handleCompositionEnd"
-        @keydown="handleKeydown"
-        @input="updateCursor"
-        @click="updateCursor"
-        @keyup="updateCursor"
-        @paste="handlePaste"
-      />
+      <div class="composer-editor" :class="{ 'is-command': isCommand, disabled, composing }">
+        <div ref="backdrop" class="composer-backdrop" aria-hidden="true"><template v-for="(segment, index) in segments" :key="index"><mark v-if="segment.kind !== 'text'" class="composer-token" :class="segment.kind">{{ segment.text }}</mark><template v-else>{{ segment.text }}</template></template><br v-if="input.endsWith('\n')"></div>
+        <textarea
+          ref="textarea"
+          v-model="input"
+          rows="1"
+          :placeholder="placeholder"
+          :disabled="disabled"
+          :spellcheck="!isCommand"
+          @compositionstart="handleCompositionStart"
+          @compositionend="handleCompositionEnd"
+          @keydown="handleKeydown"
+          @input="updateCursor"
+          @click="updateCursor"
+          @keyup="updateCursor"
+          @scroll="syncScroll"
+          @paste="handlePaste"
+        />
+      </div>
       <button v-if="running && hasContent" class="send-button steering-send" :title="t('composer.sendSteering')" :disabled="disabled || sending" @click="emit('send')"><CornerDownRight :size="17" /></button>
       <button v-if="running" class="stop-button" :title="cancelling ? t('composer.cancelling') : t('composer.stop')" :disabled="cancelling" @click="emit('stop')"><Square :size="15" fill="currentColor" /></button>
       <button v-else class="send-button" :title="t('composer.send')" :disabled="disabled || sending || !hasContent" @click="emit('send')"><Send :size="18" /></button>

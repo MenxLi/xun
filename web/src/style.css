@@ -8,9 +8,9 @@
 
 /* Nearly-neutral palette with a whisper of warmth: keeps the light theme from reading
    as dead gray without tipping into beige; teal accent stays AA-safe on --paper. */
-:root { color-scheme: light; font-family: 'Manrope', sans-serif; color: #24262a; background: #eceef0; font-synthesis: none; --paper: #f9fafb; --canvas: #f0f1f3; --panel: #e6e8ea; --input: #fdfefe; --hover: #dcdee1; --ink: #24262a; --muted: #6b7076; --line: #d7dadd; --line-soft: color-mix(in srgb, var(--line) 55%, transparent); --line-strong: #bec2c6; --accent: #0e6f5f; --accent-dark: #0a564a; --accent-soft: #d8e7e1; --warm: #a06614; --danger: #b5423c; --code: #1b1d21; --code-ink: #eceef0; --shadow: rgba(30, 34, 38, .11); }
-:root[data-theme='dark'] { color-scheme: dark; color: #dde2e5; background: #121517; --paper: #1b2023; --canvas: #121517; --panel: #21272b; --input: #262c30; --hover: #2e353a; --ink: #dde2e5; --muted: #939da4; --line: #313940; --line-strong: #46505a; --accent: #4dbcae; --accent-dark: #7fd1c3; --accent-soft: #213734; --warm: #cfa163; --danger: #e28078; --code: #0e1214; --code-ink: #e5eaec; --shadow: rgba(0, 0, 0, .42); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme]) { color-scheme: dark; color: #dde2e5; background: #121517; --paper: #1b2023; --canvas: #121517; --panel: #21272b; --input: #262c30; --hover: #2e353a; --ink: #dde2e5; --muted: #939da4; --line: #313940; --line-strong: #46505a; --accent: #4dbcae; --accent-dark: #7fd1c3; --accent-soft: #213734; --warm: #cfa163; --danger: #e28078; --code: #0e1214; --code-ink: #e5eaec; --shadow: rgba(0, 0, 0, .42); } }
+:root { color-scheme: light; font-family: 'Manrope', sans-serif; color: #24262a; background: #eceef0; font-synthesis: none; --paper: #f9fafb; --canvas: #f0f1f3; --panel: #e6e8ea; --input: #fdfefe; --hover: #dcdee1; --ink: #24262a; --muted: #6b7076; --line: #d7dadd; --line-soft: color-mix(in srgb, var(--line) 55%, transparent); --line-strong: #bec2c6; --accent: #0e6f5f; --accent-dark: #0a564a; --accent-soft: #d8e7e1; --token-cmd: #6d28d9; --token-file: #2563eb; --warm: #a06614; --danger: #b5423c; --code: #1b1d21; --code-ink: #eceef0; --shadow: rgba(30, 34, 38, .11); }
+:root[data-theme='dark'] { color-scheme: dark; color: #dde2e5; background: #121517; --paper: #1b2023; --canvas: #121517; --panel: #21272b; --input: #262c30; --hover: #2e353a; --ink: #dde2e5; --muted: #939da4; --line: #313940; --line-strong: #46505a; --accent: #4dbcae; --accent-dark: #7fd1c3; --accent-soft: #213734; --token-cmd: #b097ff; --token-file: #6ca8ff; --warm: #cfa163; --danger: #e28078; --code: #0e1214; --code-ink: #e5eaec; --shadow: rgba(0, 0, 0, .42); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme]) { color-scheme: dark; color: #dde2e5; background: #121517; --paper: #1b2023; --canvas: #121517; --panel: #21272b; --input: #262c30; --hover: #2e353a; --ink: #dde2e5; --muted: #939da4; --line: #313940; --line-strong: #46505a; --accent: #4dbcae; --accent-dark: #7fd1c3; --accent-soft: #213734; --token-cmd: #b097ff; --token-file: #6ca8ff; --warm: #cfa163; --danger: #e28078; --code: #0e1214; --code-ink: #e5eaec; --shadow: rgba(0, 0, 0, .42); } }
 * { box-sizing: border-box; }
 html, body, #app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 button, textarea, input, select { font: inherit; }
@@ -398,10 +398,21 @@ body.reordering-sessions .session-actions { display: none !important; }
 .composer-wrap { position: relative; width: min(780px, 100%); margin: 0 auto; }
 .composer { min-height: 44px; display: flex; align-items: flex-end; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--input); box-shadow: 0 2px 10px color-mix(in srgb, var(--shadow) 45%, transparent); transition: border-color .15s ease, box-shadow .15s ease; }
 .composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent), 0 2px 10px color-mix(in srgb, var(--shadow) 45%, transparent); }
+.composer-editor { position: relative; min-width: 0; flex: 1; display: flex; }
+.composer-editor.is-command { font-family: 'Fira Code', monospace; }
+.composer-editor.disabled { opacity: .6; }
+.composer-backdrop, .composer textarea { min-height: 42px; max-height: 180px; width: 100%; padding: 11px 12px; border: 0; font-size: 13px; line-height: 20px; white-space: pre-wrap; overflow-wrap: break-word; word-break: break-word; }
+.composer-backdrop { position: absolute; inset: 0; overflow: hidden; pointer-events: none; user-select: none; color: var(--ink); }
 /* overflow-x hidden: WebKit reports phantom horizontal overflow on empty textareas, which draws a scrollbar until text is typed. */
-.composer textarea { min-height: 42px; max-height: 180px; flex: 1; padding: 11px 12px; overflow-x: hidden; overflow-y: auto; resize: none; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: 13px; line-height: 20px; }
-.composer textarea.is-command { font-family: 'Fira Code', monospace; }
-.composer textarea::placeholder { color: color-mix(in srgb, var(--muted) 78%, transparent); }
+.composer textarea { position: relative; z-index: 1; flex: 1; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; resize: none; outline: 0; background: transparent; color: transparent; -webkit-text-fill-color: transparent; caret-color: var(--ink); }
+.composer textarea::-webkit-scrollbar { display: none; }
+.composer textarea::placeholder { color: color-mix(in srgb, var(--muted) 78%, transparent); -webkit-text-fill-color: color-mix(in srgb, var(--muted) 78%, transparent); }
+.composer textarea::selection { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+.composer-editor.composing .composer-backdrop { visibility: hidden; }
+.composer-editor.composing textarea { color: var(--ink); -webkit-text-fill-color: var(--ink); }
+.composer-token { border-radius: 4px; padding: 1px 0; background: transparent; color: inherit; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.composer-token.command { color: var(--token-cmd); background: color-mix(in srgb, var(--token-cmd) 15%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--token-cmd) 15%, transparent); }
+.composer-token.file { color: var(--token-file); background: color-mix(in srgb, var(--token-file) 15%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--token-file) 15%, transparent); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .attach-button { width: 36px; height: 36px; margin: 3px 0 3px 3px; padding: 0; flex: none; border: 0; border-radius: 8px; display: grid; place-items: center; background: transparent; color: var(--muted); cursor: pointer; }
 .attach-button:hover:not(:disabled) { color: var(--accent); background: var(--accent-soft); }
