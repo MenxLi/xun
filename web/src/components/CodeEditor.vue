@@ -1,26 +1,50 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { basicSetup } from 'codemirror'
-import { Compartment, type Extension, Prec } from '@codemirror/state'
+import { unifiedMergeView } from '@codemirror/merge'
+import { Compartment, EditorState, type Extension, Prec } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { indentWithTab } from '@codemirror/commands'
 import { oneDark } from '@codemirror/theme-one-dark'
+import { gitGutterExtension, setGitBase } from '../gitGutter'
+import type { GitBase } from '../types'
 
-const props = defineProps<{ modelValue: string; path: string; ariaLabel?: string }>()
+const props = defineProps<{
+  modelValue: string
+  path: string
+  ariaLabel?: string
+  gitBase?: GitBase | null
+  showDiff?: boolean
+  readonly?: boolean
+}>()
 const emit = defineEmits<{ 'update:modelValue': [value: string]; save: [] }>()
 
 const host = ref<HTMLElement>()
 const langCompartment = new Compartment()
+const diffCompartment = new Compartment()
+const readonlyCompartment = new Compartment()
 let view: EditorView | null = null
 let langRequest = 0
+
+function readonlyExtension(): Extension {
+  return props.readonly ? [EditorState.readOnly.of(true), EditorView.editable.of(false)] : []
+}
+
+function diffExtension(): Extension {
+  if (!props.showDiff || !props.gitBase?.tracked) return []
+  return unifiedMergeView({
+    original: props.gitBase.head ?? props.gitBase.index ?? '',
+    mergeControls: false,
+    highlightChanges: true,
+    gutter: false,
+  })
+}
 
 async function loadLanguage(path: string): Promise<Extension> {
   const ext = path.split('.').pop()?.toLowerCase() ?? ''
   switch (ext) {
-    case 'js': case 'mjs': case 'cjs': return (await import('@codemirror/lang-javascript')).javascript()
-    case 'jsx': return (await import('@codemirror/lang-javascript')).javascript({ jsx: true })
-    case 'ts': case 'mts': case 'cts': return (await import('@codemirror/lang-javascript')).javascript({ typescript: true })
-    case 'tsx': return (await import('@codemirror/lang-javascript')).javascript({ jsx: true, typescript: true })
+    case 'js': case 'mjs': case 'cjs': case 'jsx': case 'ts': case 'mts': case 'cts': case 'tsx':
+      return (await import('@codemirror/lang-javascript')).javascript({ jsx: ext.endsWith('x'), typescript: ext.includes('t') })
     case 'py': case 'pyi': return (await import('@codemirror/lang-python')).python()
     case 'json': case 'jsonc': return (await import('@codemirror/lang-json')).json()
     case 'md': case 'markdown': return (await import('@codemirror/lang-markdown')).markdown()
@@ -55,6 +79,9 @@ onMounted(() => {
       ])),
       basicSetup,
       oneDark,
+      gitGutterExtension(),
+      readonlyCompartment.of(readonlyExtension()),
+      diffCompartment.of(diffExtension()),
       langCompartment.of([]),
       ...(props.ariaLabel ? [EditorView.contentAttributes.of({ 'aria-label': props.ariaLabel })] : []),
       EditorView.updateListener.of(update => {
@@ -65,7 +92,19 @@ onMounted(() => {
     ],
   })
   void applyLanguage(props.path)
-  view.focus()
+  if (props.gitBase) view.dispatch({ effects: setGitBase.of(props.gitBase) })
+  if (!props.readonly) view.focus()
+})
+
+watch(() => props.readonly, isReadonly => {
+  view?.dispatch({ effects: readonlyCompartment.reconfigure(readonlyExtension()) })
+  if (!isReadonly) view?.focus()
+})
+
+watch([() => props.gitBase, () => props.showDiff], ([base]) => {
+  view?.dispatch({
+    effects: [setGitBase.of(base ?? null), diffCompartment.reconfigure(diffExtension())],
+  })
 })
 
 watch(() => props.modelValue, value => {
@@ -80,8 +119,6 @@ onBeforeUnmount(() => {
   view?.destroy()
   view = null
 })
-
-defineExpose({ focus: () => view?.focus() })
 </script>
 
 <template>

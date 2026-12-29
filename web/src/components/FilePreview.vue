@@ -1,15 +1,14 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { BookOpenText, CodeXml, FileQuestion, Maximize2, Minimize2, Pencil, RefreshCw, RotateCcw, Save, X, ZoomIn, ZoomOut } from 'lucide-vue-next'
+import { BookOpenText, CodeXml, FileQuestion, GitCompareArrows, Maximize2, Minimize2, Pencil, RefreshCw, RotateCcw, Save, X, ZoomIn, ZoomOut } from 'lucide-vue-next'
 import ResizeHandle from './ResizeHandle.vue'
 import MarkdownText from './MarkdownText.vue'
 import OfficePreview from './office/OfficePreview.vue'
 import PreviewViewport from './PreviewViewport.vue'
 import { api, errorMessage, writeConflict } from '../api'
-import { highlightFile } from '../highlight'
 import { previewKind, renderKind, usesNativeViewer } from '../preview'
-import type { FileInfo, SavedFile } from '../types'
+import type { FileInfo, GitBase, SavedFile } from '../types'
 
 const CodeEditor = defineAsyncComponent(() => import('./CodeEditor.vue'))
 
@@ -44,11 +43,19 @@ const reloadCount = ref(0)
 const saving = ref(false)
 const saveError = ref('')
 const conflict = ref<'stale' | 'exists' | null>(null)
-const editor = ref<{ focus: () => void }>()
+const gitBase = ref<GitBase | null>(null)
+const showDiff = ref(false)
+let gitBaseRequest = 0
+
+function fetchGitBase() {
+  const request = ++gitBaseRequest
+  api.gitBase(props.agentId, props.entry.path)
+    .then(value => { if (request === gitBaseRequest) gitBase.value = value })
+    .catch(() => { if (request === gitBaseRequest) gitBase.value = null })
+}
 
 const dirty = computed(() => buffer.value !== text.value)
 const canEdit = computed(() => kind.value === 'text' && !error.value && !loading.value && fullscreen.value)
-const highlighted = computed(() => highlightFile(props.entry.path, buffer.value))
 const documentUrl = computed(() => `${contentUrl.value}${contentUrl.value.includes('?') ? '&' : '?'}v=${savedAt.value}-${reloadCount.value}`)
 const saveTitle = computed(() => saving.value ? t('preview.saving') : t('preview.save'))
 const DRAFT_GUARD = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'none'">`
@@ -65,11 +72,14 @@ watch([() => props.entry.path, () => props.entry.modified_at], ([path, modifiedA
   reloadCount.value = 0
   text.value = ''
   buffer.value = ''
+  gitBase.value = null
+  showDiff.value = false
   view.value = kind.value === 'text' ? (props.openInEdit ? 'edit' : render.value ? 'render' : 'source') : 'render'
   fullscreen.value = props.startFullscreen || view.value === 'edit'
   if (!previous || previous[0] !== path) zoom.value = 100
   if (props.openInEdit) return  // a staged new file has nothing on disk to read yet
   if (kind.value !== 'text') return
+  fetchGitBase()
   loading.value = true
   api.textContent(props.agentId, path)
     .then(value => { text.value = value; buffer.value = value })
@@ -80,10 +90,6 @@ watch([() => props.entry.path, () => props.entry.modified_at], ([path, modifiedA
 watch(fullscreen, active => {
   if (!active && view.value === 'edit') view.value = 'source'
 })
-
-watch(view, mode => {
-  if (mode === 'edit') void nextTick(() => editor.value?.focus())
-}, { immediate: true })
 
 watch(dirty, value => emit('dirtyChange', value))
 
@@ -151,6 +157,7 @@ async function reload() {
     text.value = fresh
     buffer.value = fresh
     savedAt.value = info.modified_at
+    fetchGitBase()
     if (view.value === 'edit') view.value = render.value ? 'render' : 'source'
     emit('changed', { path: info.path, size: info.size ?? 0, modified_at: info.modified_at })
   } catch (reason) {
@@ -205,6 +212,9 @@ function discard() {
             <Pencil :size="13" />
           </button>
         </div>
+        <button v-if="(view === 'source' || view === 'edit') && gitBase?.tracked" class="icon-button" :class="{ active: showDiff }" :title="t('preview.diff')" :aria-pressed="showDiff" @click="showDiff = !showDiff">
+          <GitCompareArrows :size="14" />
+        </button>
         <template v-if="view === 'edit'">
           <button class="icon-button" :title="saveTitle" :disabled="!dirty || saving" @click="save()">
             <Save :size="14" />
@@ -240,15 +250,7 @@ function discard() {
           <button class="banner-button danger" :disabled="saving" @click="save(true)">{{ t('preview.forceOverwrite') }}</button>
         </div>
         <div v-else-if="saveError" class="preview-banner error">{{ saveError }}</div>
-        <CodeEditor
-          v-if="view === 'edit'"
-          ref="editor"
-          v-model="buffer"
-          :path="entry.path"
-          :aria-label="t('preview.editOf', { name: entry.name })"
-          @save="save()"
-        />
-        <template v-else-if="render && view === 'render'">
+        <template v-if="render && view === 'render'">
           <div v-if="render === 'markdown'" class="preview-viewport">
             <MarkdownText class="preview-rendered" :content="buffer" :enabled="!loading" :base-href="dirUrl" @dblclick="onContentDblClick" />
           </div>
@@ -256,8 +258,18 @@ function discard() {
             <iframe :key="dirty ? 'draft' : 'disk'" class="preview-document" :src="dirty ? undefined : documentUrl" :srcdoc="dirty ? liveDraft : undefined" sandbox="allow-same-origin" :title="t('preview.previewOf', { name: entry.name })" @load="onDocumentLoad" />
           </PreviewViewport>
         </template>
-        <pre v-else-if="highlighted" v-html="highlighted" @dblclick="onContentDblClick" />
-        <pre v-else @dblclick="onContentDblClick">{{ loading ? t('preview.loading') : buffer }}</pre>
+        <pre v-else-if="loading">{{ t('preview.loading') }}</pre>
+        <CodeEditor
+          v-else
+          v-model="buffer"
+          :path="entry.path"
+          :git-base="gitBase"
+          :show-diff="showDiff"
+          :readonly="view !== 'edit'"
+          :aria-label="t(view === 'edit' ? 'preview.editOf' : 'preview.previewOf', { name: entry.name })"
+          @dblclick="view !== 'edit' && enterEdit()"
+          @save="save()"
+        />
       </template>
     </template>
 

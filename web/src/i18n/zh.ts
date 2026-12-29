@@ -256,6 +256,7 @@ const zh: typeof en = {
     view: '预览方式',
     edit: '编辑',
     editOf: '编辑 {name}',
+    diff: '切换差异对比',
     save: '保存',
     saving: '保存中……',
     saveFailed: '无法保存文件',

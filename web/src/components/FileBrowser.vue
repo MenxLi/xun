@@ -30,6 +30,7 @@ const path = computed({
   set: value => { state.value.path = value },
 })
 const entries = ref<FileEntry[]>([])
+const gitStatus = ref<Record<string, string>>({})
 const search = ref('')
 const entryIcon = (entry: FileEntry) => entry.kind === 'directory' ? Folder : entry.name.toLowerCase() === 'agents.md' ? Bot : File
 const previewEntry = ref<FileInfo | null>(null)
@@ -76,6 +77,7 @@ const {
   onUploaded: () => refresh(),
 })
 let listingRequest = 0
+let gitStatusRequest = 0
 let metadataRequest = 0
 let serveTimer: number | undefined
 const currentAgent = computed(() => props.agents.find(agent => agent.identifier === props.agentId))
@@ -204,13 +206,43 @@ watch([() => props.sessionKey, () => props.agentId, () => props.available],
   { immediate: true },
 )
 
+const gitBadges = computed(() => {
+  const badges: Record<string, { label: string; kind: string; title: string }> = {}
+  for (const [filePath, code] of Object.entries(gitStatus.value)) {
+    if (code === '??') badges[filePath] = { label: 'U', kind: 'untracked', title: 'Untracked' }
+    else {
+      const [x, y] = code
+      badges[filePath] = x !== ' ' && y !== ' '
+        ? { label: `${x}${y}`, kind: 'modified', title: `Staged (${x}) & Changed (${y})` }
+        : x !== ' '
+          ? { label: x, kind: 'staged', title: `Staged (${x})` }
+          : { label: y, kind: 'modified', title: `Changed (${y})` }
+    }
+    for (let slash = filePath.lastIndexOf('/'); slash > 0; slash = filePath.lastIndexOf('/', slash - 1)) {
+      const dir = filePath.slice(0, slash)
+      if (!badges[dir]) badges[dir] = { label: '•', kind: 'dir', title: 'Contains git changes' }
+    }
+  }
+  return badges
+})
+
+function loadGitStatus() {
+  const request = ++gitStatusRequest
+  if (!props.available || !props.agentId) { gitStatus.value = {}; return }
+  api.gitStatus(props.agentId)
+    .then(data => { if (request === gitStatusRequest) gitStatus.value = data.entries })
+    .catch(() => { if (request === gitStatusRequest) gitStatus.value = {} })
+}
+
 async function refresh() {
   const request = ++listingRequest
   if (!props.available || !props.agentId) {
     entries.value = []
+    gitStatus.value = {}
     error.value = ''
     return
   }
+  loadGitStatus()
   loading.value = true
   error.value = ''
   try {
@@ -523,6 +555,7 @@ function serveRemaining(server: ServeServer): string {
           <component :is="entryIcon(entry)" :size="16" />
           <span>{{ entry.name }}</span>
           <span v-if="servingFor(entry.path)" class="row-serve-badge" :title="t('files.serveRunning')"><Globe :size="11" /></span>
+          <i v-if="gitBadges[entry.path]" class="row-git-badge" :class="gitBadges[entry.path].kind" :title="gitBadges[entry.path].title">{{ gitBadges[entry.path].label }}</i>
         </button>
         <div v-if="inlineEntry?.path !== entry.path" class="file-menu-wrap file-actions" :class="{ open: activeMenu === 'entry' && activeEntry?.path === entry.path }" @click.stop>
           <button class="icon-button" :title="t('files.fileActions')" :aria-expanded="activeMenu === 'entry' && activeEntry?.path === entry.path" @click="toggleMenu('entry', $event, entry)"><MoreHorizontal :size="15" /></button>

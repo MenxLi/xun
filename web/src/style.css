@@ -498,6 +498,10 @@ body.resizing-y { cursor: row-resize; user-select: none; }
 .file-name svg { flex: none; color: var(--muted); }
 .row-serve-badge { flex: none; display: inline-grid; place-items: center; color: var(--accent); }
 .row-serve-badge:hover { color: var(--accent); }
+.row-git-badge { flex: none; margin-left: auto; font: 600 10px/1 'Fira Code', monospace; font-style: normal; }
+.row-git-badge.untracked, .row-git-badge.staged { color: #3fb950; }
+.row-git-badge.modified { color: var(--warm); }
+.row-git-badge.dir { color: var(--warm); font-size: 13px; }
 .file-name span { overflow: hidden; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .inline-name { cursor: default; }
 .inline-name input { min-width: 0; height: 25px; flex: 1; padding: 0 5px; border: 1px solid var(--accent); border-radius: 4px; outline: none; color: var(--ink); background: var(--input); font: 11px/1 'Fira Code', monospace; }
@@ -548,6 +552,7 @@ body.resizing-y { cursor: row-resize; user-select: none; }
 .file-preview header { height: 36px; padding: 0 4px 0 10px; flex: none; display: flex; align-items: center; gap: 6px; overflow: hidden; border-bottom: 1px solid var(--line-soft); }
 .file-preview header span { min-width: 0; flex: 1; overflow: hidden; font: 10px/1 'Fira Code', monospace; text-overflow: ellipsis; white-space: nowrap; }
 .preview-actions { flex: none; display: flex; align-items: center; gap: 2px; }
+.preview-actions .icon-button.active { color: var(--accent-dark); background: var(--accent-soft); }
 .render-toggle { display: flex; align-items: center; gap: 1px; margin-right: 3px; padding: 2px; border-radius: 6px; background: var(--hover); }
 .render-toggle button { width: 24px; height: 20px; padding: 0; border: 0; border-radius: 4px; display: inline-grid; place-items: center; color: var(--muted); background: transparent; cursor: pointer; }
 .render-toggle button:hover:not(.active) { color: var(--ink); }
@@ -569,6 +574,15 @@ body.resizing-y { cursor: row-resize; user-select: none; }
 .preview-editor .cm-editor.cm-focused { outline: none; }
 .preview-editor .cm-scroller { font-family: inherit; }
 .preview-editor .cm-gutters { background: var(--code); border-right: 1px solid color-mix(in srgb, var(--line) 35%, transparent); }
+.preview-editor .cm-git-gutter { width: 6px; }
+.preview-editor .cm-git-gutter .cm-gutterElement { padding: 0 1px; display: flex; align-items: stretch; }
+.cm-git-marker { display: block; width: 3px; height: 100%; border-radius: 1px; }
+.cm-git-marker.added { background: #3fb950; }
+.cm-git-marker.modified { background: #58a6ff; }
+.cm-git-marker.deleted { width: 0; height: 0; align-self: flex-start; border-top: 4px solid transparent; border-bottom: 4px solid transparent; border-left: 5px solid #f85149; border-radius: 0; }
+.cm-git-marker.staged.added { background: repeating-linear-gradient(180deg, #3fb950 0 3px, transparent 3px 5px); }
+.cm-git-marker.staged.modified { background: repeating-linear-gradient(180deg, #58a6ff 0 3px, transparent 3px 5px); }
+.cm-git-marker.staged.deleted { opacity: .65; }
 .preview-banner { flex: none; display: flex; align-items: center; gap: 8px; padding: 5px 10px; color: var(--ink); background: var(--hover); font-size: 10px; }
 .preview-banner.error { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
 .preview-banner span { min-width: 0; flex: 1; overflow-wrap: anywhere; }

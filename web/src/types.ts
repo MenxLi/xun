@@ -139,6 +139,12 @@ export interface SavedFile {
   modified_at: number
 }
 
+export interface GitBase {
+  tracked: boolean
+  head: string | null
+  index: string | null
+}
+
 export interface FileEntry {
   name: string
   path: string

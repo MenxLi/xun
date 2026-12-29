@@ -254,6 +254,7 @@ export default {
     view: 'Preview mode',
     edit: 'Edit',
     editOf: 'Edit {name}',
+    diff: 'Toggle diff',
     save: 'Save',
     saving: 'Saving…',
     saveFailed: 'Could not save file',
