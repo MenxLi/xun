@@ -251,7 +251,6 @@ export default {
     noPreviewFallback: 'this file',
     previewOf: 'Preview of {name}',
     render: 'Render',
-    showSource: 'View source',
     view: 'Preview mode',
     edit: 'Edit',
     editOf: 'Edit {name}',

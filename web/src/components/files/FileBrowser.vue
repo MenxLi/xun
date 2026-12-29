@@ -37,7 +37,6 @@ const previewFullscreen = computed({
 
 const search = ref('')
 const previewEntry = ref<FileInfo | null>(null)
-const openInEdit = ref(false)
 const infoEntry = ref<PathInfo | null>(null)
 const dialog = ref<'delete' | null>(null)
 const dialogEntry = ref<FileEntry | null>(null)
@@ -121,15 +120,14 @@ function resizePreview(delta: number) {
   settings.previewHeight = clamp(settings.previewHeight - delta, 120, window.innerHeight - 220)
 }
 
-function setPreview(entry: FileInfo | null, asNewFile = false, fullscreen = false) {
+function setPreview(entry: FileInfo | null, fullscreen = false) {
   const current = previewEntry.value
-  if (entry && !asNewFile && current?.path === entry.path && current.modified_at === entry.modified_at) {
+  if (entry && current?.path === entry.path && current.modified_at === entry.modified_at) {
     if (fullscreen) previewFullscreen.value = true
     return
   }
   const apply = () => {
     previewEntry.value = entry
-    openInEdit.value = entry !== null && asNewFile
     previewDirty.value = false
     state.value.previewPath = entry?.path ?? null
     previewFullscreen.value = Boolean(entry) && (fullscreen || previewFullscreen.value)
@@ -227,7 +225,7 @@ async function open(entry: FileEntry, fullscreen = false) {
     const request = ++metadataRequest
     try {
       const file = asFileInfo(await api.fileInfo(props.agentId, entry.path))
-      if (request === metadataRequest) setPreview(file, false, fullscreen)
+      if (request === metadataRequest) setPreview(file, fullscreen)
     } catch (reason) {
       if (request === metadataRequest) error.value = errorMessage(reason, t('files.inspectFileError'))
     }
@@ -285,8 +283,6 @@ async function submitDelete() {
 
 function onPreviewChanged(saved: SavedFile) {
   if (previewEntry.value?.path === saved.path) {
-    // once on disk, the staged new file is an ordinary file
-    openInEdit.value = false
     previewEntry.value = { ...previewEntry.value, size: saved.size, modified_at: saved.modified_at }
   }
   void refresh()
@@ -501,7 +497,6 @@ function servePath(target: string) {
       v-model:fullscreen="previewFullscreen"
       :agent-id="agentId"
       :entry="previewEntry"
-      :open-in-edit="openInEdit"
       :style="{ height: `${settings.previewHeight}px`, '--sidebar-w': `${settings.filesWidth}px` }"
       @resize="resizePreview"
       @close="setPreview(null)"

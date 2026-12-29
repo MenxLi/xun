@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { BookOpenText, CodeXml, FileQuestion, GitCompareArrows, Maximize2, Minimize2, Pencil, RefreshCw, RotateCcw, Save, X, ZoomIn, ZoomOut } from 'lucide-vue-next'
+import { BookOpenText, FileQuestion, GitCompareArrows, Maximize2, Minimize2, Pencil, RefreshCw, RotateCcw, Save, X, ZoomIn, ZoomOut } from 'lucide-vue-next'
 import ResizeHandle from '../ResizeHandle.vue'
 import MarkdownText from '../MarkdownText.vue'
 import OfficePreview from './office/OfficePreview.vue'
@@ -13,11 +13,11 @@ import type { FileInfo, GitBase, SavedFile } from '../../types'
 
 const CodeEditor = defineAsyncComponent(() => import('./editor/CodeEditor.vue'))
 
-type PreviewView = 'render' | 'source' | 'edit'
+type PreviewView = 'edit' | 'render'
 
 defineOptions({ inheritAttrs: false })
 
-const props = defineProps<{ agentId: string; entry: FileInfo; openInEdit?: boolean }>()
+const props = defineProps<{ agentId: string; entry: FileInfo }>()
 const fullscreen = defineModel<boolean>('fullscreen', { default: false })
 const emit = defineEmits<{
   resize: [delta: number]
@@ -58,7 +58,6 @@ function fetchGitBase() {
 }
 
 const dirty = computed(() => buffer.value !== text.value)
-const canEdit = computed(() => kind.value === 'text' && !error.value && !loading.value && fullscreen.value)
 const documentUrl = computed(() => `${contentUrl.value}${contentUrl.value.includes('?') ? '&' : '?'}v=${savedAt.value}-${reloadCount.value}`)
 const saveTitle = computed(() => saving.value ? t('preview.saving') : t('preview.save'))
 const DRAFT_GUARD = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'none'">`
@@ -80,10 +79,9 @@ watch([() => props.entry.path, () => props.entry.modified_at], ([path, modifiedA
   buffer.value = ''
   gitBase.value = null
   showDiff.value = false
-  view.value = kind.value === 'text' ? (props.openInEdit ? 'edit' : render.value ? 'render' : 'source') : 'render'
-  if (view.value === 'edit') fullscreen.value = true
+  view.value = kind.value === 'text' ? 'edit' : 'render'
   if (!previous || previous[0] !== path) zoom.value = 100
-  if (props.openInEdit || kind.value !== 'text') return  // staged new files and non-text kinds have no disk text to read
+  if (modifiedAt === 0 || kind.value !== 'text') return  // staged new files (mtime 0) and non-text kinds have no disk text to read
   fetchGitBase()
   loading.value = true
   api.textContent(props.agentId, path)
@@ -92,21 +90,11 @@ watch([() => props.entry.path, () => props.entry.modified_at], ([path, modifiedA
     .finally(() => { if (request === textRequest) loading.value = false })
 }, { immediate: true })
 
-watch(fullscreen, active => {
-  if (!active && view.value === 'edit') view.value = 'source'
-})
-
 watch(dirty, value => emit('dirtyChange', value))
-
-function enterEdit() {
-  if (kind.value !== 'text' || error.value || loading.value) return
-  fullscreen.value = true
-  view.value = 'edit'
-}
 
 function onContentDblClick(event: MouseEvent) {
   if ((event.target as Element | null)?.closest?.('a, button')) return
-  enterEdit()
+  if (kind.value === 'text' && !error.value && !loading.value) view.value = 'edit'
 }
 
 function onDocumentLoad(event: Event) {
@@ -163,7 +151,6 @@ async function reload() {
     buffer.value = fresh
     savedAt.value = info.modified_at
     fetchGitBase()
-    if (view.value === 'edit') view.value = render.value ? 'render' : 'source'
     emit('changed', { path: info.path, size: info.size ?? 0, modified_at: info.modified_at })
   } catch (reason) {
     saveError.value = errorMessage(reason, t('preview.reloadFailed'))
@@ -206,21 +193,18 @@ function discard() {
         <button class="icon-button" :title="t('preview.zoomIn')" :disabled="zoom >= 400" @click="zoom = Math.min(400, zoom + 25)"><ZoomIn :size="14" /></button>
       </div>
       <div class="preview-actions">
-        <div v-if="kind === 'text' && !error" class="render-toggle" role="group" :aria-label="t('preview.view')">
-          <button v-if="render" :class="{ active: view === 'render' }" :title="t('preview.render')" :aria-pressed="view === 'render'" @click="view = 'render'">
-            <BookOpenText :size="13" />
-          </button>
-          <button :class="{ active: view === 'source' }" :title="t('preview.showSource')" :aria-pressed="view === 'source'" @click="view = 'source'">
-            <CodeXml :size="13" />
-          </button>
-          <button v-if="canEdit" :class="{ active: view === 'edit' }" :title="t('preview.edit')" :aria-pressed="view === 'edit'" @click="view = 'edit'">
+        <div v-if="kind === 'text' && render && !error" class="render-toggle" role="group" :aria-label="t('preview.view')">
+          <button :class="{ active: view === 'edit' }" :title="t('preview.edit')" :aria-pressed="view === 'edit'" @click="view = 'edit'">
             <Pencil :size="13" />
           </button>
+          <button :class="{ active: view === 'render' }" :title="t('preview.render')" :aria-pressed="view === 'render'" @click="view = 'render'">
+            <BookOpenText :size="13" />
+          </button>
         </div>
-        <button v-if="(view === 'source' || view === 'edit') && gitBase?.tracked" class="icon-button" :class="{ active: showDiff }" :title="t('preview.diff')" :aria-pressed="showDiff" @mousedown.prevent @click="showDiff = !showDiff">
-          <GitCompareArrows :size="14" />
-        </button>
-        <template v-if="view === 'edit'">
+        <template v-if="kind === 'text' && view === 'edit' && !error">
+          <button v-if="gitBase?.tracked" class="icon-button" :class="{ active: showDiff }" :title="t('preview.diff')" :aria-pressed="showDiff" @mousedown.prevent @click="showDiff = !showDiff">
+            <GitCompareArrows :size="14" />
+          </button>
           <button class="icon-button vim-toggle" :class="{ active: settings.vimMode }" :title="t('preview.vim')" :aria-pressed="settings.vimMode" @mousedown.prevent @click="settings.vimMode = !settings.vimMode">VIM</button>
           <button class="icon-button" :title="saveTitle" :disabled="!dirty || saving" @click="save()">
             <Save :size="14" />
@@ -229,7 +213,7 @@ function discard() {
             <RotateCcw :size="14" />
           </button>
         </template>
-        <button v-if="view !== 'edit'" class="icon-button" :title="t('preview.reloadFile')" :disabled="loading || refreshing" @click="refresh">
+        <button class="icon-button" :title="t('preview.reloadFile')" :disabled="loading || refreshing || (kind === 'text' && dirty)" @click="refresh">
           <RefreshCw :size="14" :class="{ spinning: refreshing }" />
         </button>
         <button class="icon-button" :title="fullscreen ? t('preview.exitFullscreen') : t('preview.fullscreen')" :aria-pressed="fullscreen" @click="fullscreen = !fullscreen">
@@ -272,10 +256,8 @@ function discard() {
           :path="entry.path"
           :git-base="gitBase"
           :show-diff="showDiff"
-          :readonly="view !== 'edit'"
           :vim="settings.vimMode"
-          :aria-label="t(view === 'edit' ? 'preview.editOf' : 'preview.previewOf', { name: entry.name })"
-          @dblclick="view !== 'edit' && enterEdit()"
+          :aria-label="t('preview.editOf', { name: entry.name })"
           @save="save()"
         />
       </template>

@@ -253,7 +253,7 @@ const zh: typeof en = {
     noPreviewFallback: '该文件',
     previewOf: '{name} 的预览',
     render: '渲染',
-    showSource: '查看源码',
+
     view: '预览方式',
     edit: '编辑',
     editOf: '编辑 {name}',
