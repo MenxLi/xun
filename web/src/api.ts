@@ -156,9 +156,9 @@ export const api = {
   fileInfo: (agentId: string, path: string) =>
     request<PathInfo>(appUrl(`/api/files/${encodeURIComponent(agentId)}/info?${query({ path })}`)),
   gitBase: (agentId: string, path: string) =>
-    request<GitBase>(appUrl(`/api/files/${encodeURIComponent(agentId)}/git-base?${query({ path })}`)),
+    request<GitBase>(appUrl(`/api/git/${encodeURIComponent(agentId)}/base?${query({ path })}`)),
   gitStatus: (agentId: string) =>
-    request<{ entries: Record<string, string> }>(appUrl(`/api/files/${encodeURIComponent(agentId)}/git-status`)),
+    request<{ branch: string | null; entries: Record<string, string> }>(appUrl(`/api/git/${encodeURIComponent(agentId)}/status`)),
   contentUrl: (agentId: string, path: string) =>
     appUrl(`/api/files/${encodeURIComponent(agentId)}/content/${path.split('/').map(encodeURIComponent).join('/')}`),
   textContent: (agentId: string, path: string) =>

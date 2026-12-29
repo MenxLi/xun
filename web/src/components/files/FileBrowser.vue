@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import type { ComponentPublicInstance } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Bot, ChevronRight, ChevronsDownUp, Download, File, FilePlus, Folder, FolderArchive, FolderPlus, FolderUp, Globe, Info, LoaderCircle, MoreHorizontal, Pencil, RefreshCw, Search, Trash2, Upload, X } from 'lucide-vue-next'
+import { Bot, ChevronRight, ChevronsDownUp, Download, File, FilePlus, Folder, FolderArchive, FolderPlus, FolderUp, GitBranch, Globe, Info, LoaderCircle, MoreHorizontal, Pencil, RefreshCw, Search, Trash2, Upload, X } from 'lucide-vue-next'
 import ActionMenu from '../ActionMenu.vue'
 import FilePreview from '../preview/FilePreview.vue'
 import FileInfoDialog from './FileInfoDialog.vue'
@@ -62,7 +62,7 @@ let metadataRequest = 0
 const currentAgent = computed(() => props.agents.find(agent => agent.identifier === props.agentId))
 
 const {
-  expanded, loadingDirs, loading, gitBadges, rootLoaded, rootEmpty, treeRows,
+  expanded, loadingDirs, loading, gitBranch, gitRepos, gitBadges, isIgnored, rootLoaded, rootEmpty, treeRows,
   reset: resetTree, revealPath, pruneDirCache, toggleDir, collapseAll: collapseTree, refresh,
 } = useFileTree({
   agentId: () => props.agentId,
@@ -391,9 +391,12 @@ function servePath(target: string) {
   <aside class="file-browser" :class="{ 'drag-active': dragActive, 'has-fullscreen-preview': previewEntry && previewFullscreen }" :style="{ '--sidebar-w': `${settings.filesWidth}px` }" @dragenter.prevent="onDragEnter" @dragover.prevent @dragleave.prevent="onDragLeave" @drop.prevent="onDrop">
     <ResizeHandle orientation="horizontal" @drag="resizeWidth" @reset="settings.filesWidth = 310" />
     <header class="file-header">
-      <div>
+      <div class="file-header-title">
         <span class="eyebrow">{{ t('files.workspace') }}</span>
-        <strong>{{ currentAgent?.name || t('files.files') }}</strong>
+        <div class="file-header-row">
+          <strong>{{ currentAgent?.name || t('files.files') }}</strong>
+          <span v-if="gitBranch" class="git-branch-badge" :title="gitBranch"><GitBranch :size="11" />{{ gitBranch }}</span>
+        </div>
       </div>
       <button class="icon-button mobile-close" :title="t('files.closeFiles')" @click="emit('close')"><X :size="18" /></button>
     </header>
@@ -427,7 +430,7 @@ function servePath(target: string) {
         class="file-row"
         :class="row.kind === 'create'
           ? { editing: true }
-          : { active: state.previewPath === row.entry.path, selected: row.entry.kind === 'directory' && path === row.entry.path }"
+          : { active: state.previewPath === row.entry.path, selected: row.entry.kind === 'directory' && path === row.entry.path, ignored: isIgnored(row.entry.path) }"
         :style="{ '--depth': row.depth }"
       >
         <div v-if="row.kind === 'create' || (inlineAction === 'move' && inlineEntry?.path === row.entry.path)" class="file-name inline-name">
@@ -448,6 +451,7 @@ function servePath(target: string) {
               <component :is="fileIcon(row.entry)" v-else :size="14" />
             </span>
             <span>{{ row.entry.name }}</span>
+            <span v-if="row.entry.kind === 'directory' && gitRepos.has(row.entry.path)" class="row-git-repo-badge" title="Git repository"><GitBranch :size="11" /></span>
             <span v-if="isServing(row.entry.path)" class="row-serve-badge" :title="t('files.serveRunning')"><Globe :size="11" /></span>
             <i v-if="gitBadges[row.entry.path]" class="row-git-badge" :class="gitBadges[row.entry.path].kind" :title="gitBadges[row.entry.path].title">{{ gitBadges[row.entry.path].label }}</i>
           </button>

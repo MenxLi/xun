@@ -21,6 +21,7 @@ from ..core.tracing import SpanSnapshot
 from ..core.types import CancelledError
 from ..session import SteeringStore, UserInstruction, install_steering, run_command, run_message
 from .web_file import build_file_router
+from .web_git import build_git_router
 from .web_serve import ServeManager, build_serve_router
 from ..core.hooks import HookArgs
 
@@ -435,6 +436,7 @@ class WebDisplay(DisplayAbstract):
         if self.expose_files:
             assert self._serve is not None
             router.include_router(build_file_router(self._agent))
+            router.include_router(build_git_router(self._agent))
             router.include_router(build_serve_router(self._agent, self._serve))
 
         return router

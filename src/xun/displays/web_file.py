@@ -18,7 +18,6 @@ import os
 import re
 import shutil
 import stat
-import subprocess
 import tempfile
 import zipfile
 from functools import lru_cache
@@ -126,66 +125,6 @@ MAX_PREVIEW_DOCUMENT_SIZE = 20_000_000  # 20 MB cap on inline document previews
 THUMB_SIZE = 384  # thumbnail longest edge, px (banner shows at ~200px CSS, 2x-safe)
 CHUNK_SIZE = 1024 * 1024
 _SLASH_NAME = re.compile(r"[/\\]")
-
-
-def _run_git(cwd: Path, *args: str) -> bytes | None:
-    try:
-        proc = subprocess.run(["git", *args], cwd=cwd, capture_output=True, timeout=3)
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    return proc.stdout if proc.returncode == 0 else None
-
-
-def _git_show(repo_root: Path, spec: str) -> str | None:
-    raw = _run_git(repo_root, "show", spec)
-    if raw is None or len(raw) > MAX_PREVIEW_TEXT_SIZE:
-        return None
-    try:
-        return raw.decode("utf-8")
-    except UnicodeDecodeError:
-        return None
-
-
-def _git_repo_root(cwd: Path) -> Path | None:
-    raw = _run_git(cwd, "rev-parse", "--show-toplevel")
-    return Path(raw.decode("utf-8", errors="replace").strip()).resolve() if raw else None
-
-
-def _git_base(target: Path, fallback_cwd: Path) -> dict[str, object]:
-    repo_root = _git_repo_root(target.parent if target.parent.is_dir() else fallback_cwd)
-    if repo_root is None:
-        return {"tracked": False, "head": None, "index": None}
-    try:
-        rel = target.resolve().relative_to(repo_root).as_posix()
-    except ValueError:
-        return {"tracked": False, "head": None, "index": None}
-    index = _git_show(repo_root, f":{rel}")
-    head = _git_show(repo_root, f"HEAD:{rel}")
-    return {"tracked": index is not None or head is not None, "head": head, "index": index}
-
-
-def _git_status(workdir: Path) -> dict[str, str]:
-    repo_root = _git_repo_root(workdir)
-    raw = _run_git(repo_root, "status", "--porcelain", "-uall", "-z") if repo_root else None
-    if not repo_root or not raw:
-        return {}
-    result: dict[str, str] = {}
-    tokens = raw.decode("utf-8", errors="replace").split("\0")
-    i = 0
-    while i < len(tokens):
-        token = tokens[i]
-        i += 1
-        if len(token) < 4:
-            continue
-        code, raw_path = token[:2], token[3:]
-        if code[0] in ("R", "C"):
-            i += 1  # skip original path emitted by -z for renames/copies
-        try:
-            rel = (repo_root / raw_path).resolve().relative_to(workdir).as_posix()
-        except ValueError:
-            continue
-        result[rel] = code
-    return result
 
 
 def resolve_path(agent: "Agent[Agent.T.Any]", relative_path: str, *, follow_symlinks: bool = True) -> Path:
@@ -350,17 +289,6 @@ def build_file_router(agent_getter: AgentGetter) -> APIRouter:
             "is_text": media_type is not None and _is_text_media(media_type),
             "modified_at": file_stat.st_mtime,
         }
-
-    @router.get("/api/files/{agent_id}/git-base")
-    def git_base(agent_id: str, path: str) -> dict:
-        agent = agent_getter(agent_id)
-        target = resolve_path(agent, path)
-        return _git_base(target, agent.workspace.workdir.expanduser().resolve())
-
-    @router.get("/api/files/{agent_id}/git-status")
-    def git_status(agent_id: str) -> dict[str, dict[str, str]]:
-        workdir = agent_getter(agent_id).workspace.workdir.expanduser().resolve()
-        return {"entries": _git_status(workdir)}
 
     @router.get("/api/files/{agent_id}/content/{file_path:path}")
     async def file_content(agent_id: str, file_path: str) -> Response:

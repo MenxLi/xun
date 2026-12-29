@@ -53,6 +53,8 @@ export function useFileTree(options: {
   const expanded = ref<Set<string>>(new Set())
   const loadingDirs = ref<Set<string>>(new Set())
   const loading = ref(false)
+  const gitBranch = ref<string | null>(null)
+  const gitRepos = ref<Set<string>>(new Set())
   const gitStatus = ref<Record<string, string>>({})
   let generation = 0
   let gitStatusRequest = 0
@@ -60,9 +62,11 @@ export function useFileTree(options: {
   const rootLoaded = computed(() => '' in dirEntries.value)
   const rootEmpty = computed(() => rootLoaded.value && !(dirEntries.value['']?.length))
 
-  const gitBadges = computed(() => {
+  const gitInfo = computed(() => {
     const badges: Record<string, GitBadge> = {}
+    const ignored = new Set<string>()
     for (const [filePath, code] of Object.entries(gitStatus.value)) {
+      if (code === '!!') { ignored.add(filePath); continue }
       if (code === '??') badges[filePath] = { label: 'U', kind: 'untracked', title: 'Untracked' }
       else {
         const [x, y] = code
@@ -76,8 +80,12 @@ export function useFileTree(options: {
         if (!badges[dir]) badges[dir] = { label: '•', kind: 'dir', title: 'Contains git changes' }
       }
     }
-    return badges
+    return { badges, ignored }
   })
+
+  const gitBadges = computed(() => gitInfo.value.badges)
+  const isIgnored = (target: string) =>
+    gitInfo.value.ignored.has(target) || ancestorsOf(target).some(dir => gitInfo.value.ignored.has(dir))
 
   const treeRows = computed<TreeRow[]>(() => {
     const query = options.search().trim().toLowerCase()
@@ -129,15 +137,16 @@ export function useFileTree(options: {
     dirEntries.value = {}
     expanded.value = new Set()
     loadingDirs.value = new Set()
+    gitRepos.value = new Set()
   }
 
   function loadGitStatus() {
     const request = ++gitStatusRequest
     const agentId = options.agentId()
-    if (!options.available() || !agentId) { gitStatus.value = {}; return }
+    if (!options.available() || !agentId) { gitBranch.value = null; gitStatus.value = {}; return }
     api.gitStatus(agentId)
-      .then(data => { if (request === gitStatusRequest) gitStatus.value = data.entries })
-      .catch(() => { if (request === gitStatusRequest) gitStatus.value = {} })
+      .then(data => { if (request === gitStatusRequest) { gitBranch.value = data.branch; gitStatus.value = data.entries } })
+      .catch(() => { if (request === gitStatusRequest) { gitBranch.value = null; gitStatus.value = {} } })
   }
 
   async function loadDir(dir: string, gen = generation): Promise<boolean> {
@@ -147,7 +156,14 @@ export function useFileTree(options: {
     try {
       const listing = await api.files(agentId, dir)
       if (gen !== generation) return false
-      dirEntries.value = { ...dirEntries.value, [dir]: listing.entries }
+      const hasGit = listing.entries.some(entry => entry.name === '.git')
+      if (hasGit !== gitRepos.value.has(dir)) {
+        const next = new Set(gitRepos.value)
+        if (hasGit) next.add(dir)
+        else next.delete(dir)
+        gitRepos.value = next
+      }
+      dirEntries.value = { ...dirEntries.value, [dir]: listing.entries.filter(entry => entry.name !== '.git') }
       return true
     } catch (reason) {
       if (gen === generation && dir === '') options.onError(errorMessage(reason, options.loadErrorFallback()))
@@ -178,6 +194,7 @@ export function useFileTree(options: {
   function pruneDirCache(prefix: string) {
     const match = (dir: string) => dir === prefix || dir.startsWith(`${prefix}/`)
     expanded.value = new Set([...expanded.value].filter(dir => !match(dir)))
+    gitRepos.value = new Set([...gitRepos.value].filter(dir => !match(dir)))
     const nextEntries: Record<string, FileEntry[]> = {}
     for (const [dir, list] of Object.entries(dirEntries.value)) {
       if (!match(dir)) nextEntries[dir] = list
@@ -206,6 +223,7 @@ export function useFileTree(options: {
     if (!options.available() || !options.agentId()) {
       dirEntries.value = {}
       expanded.value = new Set()
+      gitBranch.value = null
       gitStatus.value = {}
       options.onError('')
       return
@@ -232,7 +250,10 @@ export function useFileTree(options: {
     expanded,
     loadingDirs,
     loading,
+    gitBranch,
+    gitRepos,
     gitBadges,
+    isIgnored,
     rootLoaded,
     rootEmpty,
     treeRows,
