@@ -7,6 +7,7 @@ import { EditorView, keymap } from '@codemirror/view'
 import { indentWithTab } from '@codemirror/commands'
 import { oneDark } from '@codemirror/theme-one-dark'
 import { gitGutterExtension, setGitBase } from '../gitGutter'
+import { type OverviewMark, selectionMatchesExtension } from '../selectionMatches'
 import type { GitBase } from '../types'
 
 const props = defineProps<{
@@ -21,6 +22,7 @@ const props = defineProps<{
 const emit = defineEmits<{ 'update:modelValue': [value: string]; save: [] }>()
 
 const host = ref<HTMLElement>()
+const matchMarks = ref<OverviewMark[]>([])
 const langCompartment = new Compartment()
 const diffCompartment = new Compartment()
 const readonlyCompartment = new Compartment()
@@ -95,6 +97,7 @@ onMounted(() => {
       basicSetup,
       oneDark,
       gitGutterExtension(),
+      selectionMatchesExtension(marks => { matchMarks.value = marks }),
       readonlyCompartment.of(readonlyExtension()),
       diffCompartment.of(diffExtension()),
       langCompartment.of([]),
@@ -144,5 +147,15 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="host" class="preview-editor" />
+  <div ref="host" class="preview-editor">
+    <div v-if="matchMarks.length" class="editor-overview-ruler" aria-hidden="true">
+      <span
+        v-for="mark in matchMarks"
+        :key="mark.line"
+        class="editor-overview-mark"
+        :class="{ current: mark.current }"
+        :style="{ top: `calc(${mark.ratio * 100}% - 1px)` }"
+      />
+    </div>
+  </div>
 </template>
