@@ -201,7 +201,7 @@ function discard() {
             <BookOpenText :size="13" />
           </button>
         </div>
-        <template v-if="kind === 'text' && view === 'edit' && !error">
+        <template v-if="fullscreen && kind === 'text' && view === 'edit' && !error">
           <button v-if="gitBase?.tracked" class="icon-button" :class="{ active: showDiff }" :title="t('preview.diff')" :aria-pressed="showDiff" @mousedown.prevent @click="showDiff = !showDiff">
             <GitCompareArrows :size="14" />
           </button>
@@ -255,9 +255,11 @@ function discard() {
           v-model="buffer"
           :path="entry.path"
           :git-base="gitBase"
-          :show-diff="showDiff"
+          :show-diff="fullscreen && showDiff"
+          :readonly="!fullscreen"
           :vim="settings.vimMode"
-          :aria-label="t('preview.editOf', { name: entry.name })"
+          :aria-label="t(fullscreen ? 'preview.editOf' : 'preview.previewOf', { name: entry.name })"
+          @dblclick="!fullscreen && (fullscreen = true)"
           @save="save()"
         />
       </template>

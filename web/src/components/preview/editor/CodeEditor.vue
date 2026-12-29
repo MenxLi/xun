@@ -2,7 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { basicSetup } from 'codemirror'
 import { unifiedMergeView } from '@codemirror/merge'
-import { Compartment, type Extension, Prec } from '@codemirror/state'
+import { Compartment, EditorState, type Extension, Prec } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { indentWithTab } from '@codemirror/commands'
 import { oneDark } from '@codemirror/theme-one-dark'
@@ -16,6 +16,7 @@ const props = defineProps<{
   ariaLabel?: string
   gitBase?: GitBase | null
   showDiff?: boolean
+  readonly?: boolean
   vim?: boolean
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string]; save: [] }>()
@@ -24,6 +25,7 @@ const host = ref<HTMLElement>()
 const matchMarks = ref<OverviewMark[]>([])
 const langCompartment = new Compartment()
 const diffCompartment = new Compartment()
+const readonlyCompartment = new Compartment()
 const vimCompartment = new Compartment()
 let view: EditorView | null = null
 let langRequest = 0
@@ -38,6 +40,10 @@ async function applyVim(enabled: boolean) {
   const { createVimExtension } = await import('./vimMode')
   if (req !== vimRequest || !view) return
   view.dispatch({ effects: vimCompartment.reconfigure(createVimExtension(view, () => emit('save'))) })
+}
+
+function readonlyExtension(): Extension {
+  return props.readonly ? [EditorState.readOnly.of(true), EditorView.editable.of(false)] : []
 }
 
 function diffExtension(): Extension {
@@ -92,6 +98,7 @@ onMounted(() => {
       oneDark,
       gitGutterExtension(),
       selectionMatchesExtension(marks => { matchMarks.value = marks }),
+      readonlyCompartment.of(readonlyExtension()),
       diffCompartment.of(diffExtension()),
       langCompartment.of([]),
       ...(props.ariaLabel ? [EditorView.contentAttributes.of({ 'aria-label': props.ariaLabel })] : []),
@@ -103,12 +110,18 @@ onMounted(() => {
     ],
   })
   void applyLanguage(props.path)
-  if (props.vim) void applyVim(true)
+  if (props.vim && !props.readonly) void applyVim(true)
   if (props.gitBase) view.dispatch({ effects: setGitBase.of(props.gitBase) })
-  view.focus()
+  if (!props.readonly) view.focus()
 })
 
-watch(() => props.vim, enabled => { void applyVim(Boolean(enabled)) })
+watch(() => props.readonly, isReadonly => {
+  view?.dispatch({ effects: readonlyCompartment.reconfigure(readonlyExtension()) })
+  void applyVim(Boolean(props.vim && !isReadonly))
+  if (!isReadonly) view?.focus()
+})
+
+watch(() => props.vim, enabled => { void applyVim(Boolean(enabled && !props.readonly)) })
 
 watch([() => props.gitBase, () => props.showDiff], ([base]) => {
   view?.dispatch({
