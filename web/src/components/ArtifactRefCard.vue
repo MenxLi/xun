@@ -5,7 +5,7 @@ import { Download, FileText, Folder, FolderArchive, Info, MoreHorizontal } from 
 import ActionMenu from './ActionMenu.vue'
 import FileInfoDialog from './FileInfoDialog.vue'
 import { api, errorMessage } from '../api'
-import { asFileInfo, canThumb, previewKind } from '../preview'
+import { asFileInfo, canThumb, previewKind } from './preview/preview'
 import type { ArtifactRef, PathInfo } from '../types'
 
 const { t } = useI18n()

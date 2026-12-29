@@ -6,9 +6,9 @@ import { Compartment, EditorState, type Extension, Prec } from '@codemirror/stat
 import { EditorView, keymap } from '@codemirror/view'
 import { indentWithTab } from '@codemirror/commands'
 import { oneDark } from '@codemirror/theme-one-dark'
-import { gitGutterExtension, setGitBase } from '../gitGutter'
-import { type OverviewMark, selectionMatchesExtension } from '../selectionMatches'
-import type { GitBase } from '../types'
+import { gitGutterExtension, setGitBase } from './gitGutter'
+import { type OverviewMark, selectionMatchesExtension } from './selectionMatches'
+import type { GitBase } from '../../../types'
 
 const props = defineProps<{
   modelValue: string
@@ -37,7 +37,7 @@ async function applyVim(enabled: boolean) {
     view?.dispatch({ effects: vimCompartment.reconfigure([]) })
     return
   }
-  const { createVimExtension } = await import('../vimMode')
+  const { createVimExtension } = await import('./vimMode')
   if (req !== vimRequest || !view) return
   view.dispatch({ effects: vimCompartment.reconfigure(createVimExtension(view, () => emit('save'))) })
 }

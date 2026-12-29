@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { preserveViewportCenter } from '../previewViewport'
+import { preserveViewportCenter } from './viewport'
 
 const props = defineProps<{ zoom: number }>()
 const viewport = ref<HTMLDivElement>()

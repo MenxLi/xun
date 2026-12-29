@@ -1,7 +1,7 @@
 import { Chunk } from '@codemirror/merge'
 import { type Extension, RangeSet, RangeSetBuilder, StateEffect, StateField, Text } from '@codemirror/state'
 import { gutter, GutterMarker } from '@codemirror/view'
-import type { GitBase } from './types'
+import type { GitBase } from '../../../types'
 
 type DiffKind = 'added' | 'modified' | 'deleted'
 

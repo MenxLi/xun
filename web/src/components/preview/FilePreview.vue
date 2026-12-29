@@ -2,16 +2,16 @@
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { BookOpenText, CodeXml, FileQuestion, GitCompareArrows, Maximize2, Minimize2, Pencil, RefreshCw, RotateCcw, Save, X, ZoomIn, ZoomOut } from 'lucide-vue-next'
-import ResizeHandle from './ResizeHandle.vue'
-import MarkdownText from './MarkdownText.vue'
+import ResizeHandle from '../ResizeHandle.vue'
+import MarkdownText from '../MarkdownText.vue'
 import OfficePreview from './office/OfficePreview.vue'
 import PreviewViewport from './PreviewViewport.vue'
-import { api, errorMessage, writeConflict } from '../api'
-import { previewKind, renderKind, usesNativeViewer } from '../preview'
-import { useSettingsStore } from '../stores/settings'
-import type { FileInfo, GitBase, SavedFile } from '../types'
+import { api, errorMessage, writeConflict } from '../../api'
+import { previewKind, renderKind, usesNativeViewer } from './preview'
+import { useSettingsStore } from '../../stores/settings'
+import type { FileInfo, GitBase, SavedFile } from '../../types'
 
-const CodeEditor = defineAsyncComponent(() => import('./CodeEditor.vue'))
+const CodeEditor = defineAsyncComponent(() => import('./editor/CodeEditor.vue'))
 
 type PreviewView = 'render' | 'source' | 'edit'
 

@@ -1,5 +1,5 @@
-import type { FileInfo, PathInfo } from './types'
-import { officeFormat, type OfficeFormat } from './components/office/formats'
+import type { FileInfo, PathInfo } from '../../types'
+import { officeFormat, type OfficeFormat } from './office/formats'
 
 export type PreviewKind = 'image' | 'text' | 'pdf' | 'audio' | 'video' | OfficeFormat | 'unsupported'
 export type RenderKind = 'markdown' | 'html'

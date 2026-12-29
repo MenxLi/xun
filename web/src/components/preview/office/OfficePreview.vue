@@ -4,8 +4,8 @@ import { useI18n } from 'vue-i18n'
 import type { DocxScrollViewer } from '@silurus/ooxml/docx'
 import type { XlsxViewer } from '@silurus/ooxml/xlsx'
 import type { PptxScrollViewer } from '@silurus/ooxml/pptx'
-import { errorMessage, fetchBinary } from '../../api'
-import { preserveViewportCenter } from '../../previewViewport'
+import { errorMessage, fetchBinary } from '../../../api'
+import { preserveViewportCenter } from '../viewport'
 import type { OfficeFormat } from './formats'
 
 type Viewer = DocxScrollViewer | XlsxViewer | PptxScrollViewer

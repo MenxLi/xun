@@ -15,7 +15,7 @@ import TurnScrollbar, { type TurnTick } from './TurnScrollbar.vue'
 import { eventTime, formatTokens, fullEventTime } from '../api'
 import { copyText } from '../clipboard'
 import { artifactRefsOf, uiPayloadOf } from '../types'
-import { canThumb } from '../preview'
+import { canThumb } from './preview/preview'
 import type { AgentInfo, ConfirmDisplayEvent, DisplayEvent, ModelMessageDisplayEvent, ToolCallDisplayEvent, ToolItem } from '../types'
 
 const props = defineProps<{ events: DisplayEvent[]; markdown: boolean; runningAgents: Set<string>; selectedAgentId: string; filesAvailable: boolean }>()
