@@ -511,7 +511,7 @@ body.resizing-y { cursor: row-resize; user-select: none; }
 .file-row:hover .file-actions, .file-actions.open { display: flex; }
 .file-actions .icon-button { width: 26px; height: 26px; border-radius: 4px; }
 .file-menu-wrap { position: relative; flex: none; }
-.action-menu { position: fixed; width: 176px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); box-shadow: 0 12px 30px var(--shadow); z-index: 50; animation: menu-in .14s ease-out; }
+.action-menu { position: fixed; width: 176px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); box-shadow: 0 12px 30px var(--shadow); z-index: 115; animation: menu-in .14s ease-out; }
 .action-menu button:disabled { opacity: .4; cursor: default; }
 .action-menu .danger { color: var(--danger); }
 .serve-strip { flex: none; margin: 6px 6px 0; padding: 3px; display: grid; gap: 3px; border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); border-radius: 8px; background: color-mix(in srgb, var(--accent-soft) 55%, transparent); }
@@ -548,6 +548,7 @@ body.resizing-y { cursor: row-resize; user-select: none; }
 .file-error { padding: 8px 10px; color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
 .file-preview { flex: none; display: flex; flex-direction: column; border-top: 1px solid var(--line-soft); background: var(--paper); }
 .file-preview.is-fullscreen { position: fixed; inset: 0; width: 100vw; height: 100dvh !important; border: 0; z-index: 100; animation: preview-fullscreen-in .14s cubic-bezier(.22, 1, .36, 1); }
+@media (min-width: 900px) { .file-browser.has-fullscreen-preview { z-index: 101; } .file-preview.is-fullscreen { right: min(var(--sidebar-w, 310px), 50vw); width: auto; } }
 @keyframes preview-fullscreen-in { from { transform: scale(.985); } }
 .file-preview header { height: 36px; padding: 0 4px 0 10px; flex: none; display: flex; align-items: center; gap: 6px; overflow: hidden; border-bottom: 1px solid var(--line-soft); }
 .file-preview header span { min-width: 0; flex: 1; overflow: hidden; font: 10px/1 'Fira Code', monospace; text-overflow: ellipsis; white-space: nowrap; }

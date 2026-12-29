@@ -29,13 +29,16 @@ const path = computed({
   get: () => state.value.path,
   set: value => { state.value.path = value },
 })
+const previewFullscreen = computed({
+  get: () => state.value.previewFullscreen,
+  set: value => { state.value.previewFullscreen = value },
+})
 const entries = ref<FileEntry[]>([])
 const gitStatus = ref<Record<string, string>>({})
 const search = ref('')
 const entryIcon = (entry: FileEntry) => entry.kind === 'directory' ? Folder : entry.name.toLowerCase() === 'agents.md' ? Bot : File
 const previewEntry = ref<FileInfo | null>(null)
 const openInEdit = ref(false)
-const previewStartFullscreen = ref(false)
 const infoEntry = ref<PathInfo | null>(null)
 const dialog = ref<'delete' | null>(null)
 const dialogEntry = ref<FileEntry | null>(null)
@@ -142,15 +145,16 @@ function resizePreview(delta: number) {
 
 function setPreview(entry: FileInfo | null, asNewFile = false, fullscreen = false) {
   const current = previewEntry.value
-  if (entry && !asNewFile && current?.path === entry.path && current.modified_at === entry.modified_at) return
+  if (entry && !asNewFile && current?.path === entry.path && current.modified_at === entry.modified_at) {
+    if (fullscreen) previewFullscreen.value = true
+    return
+  }
   const apply = () => {
     previewEntry.value = entry
     openInEdit.value = entry !== null && asNewFile
     previewDirty.value = false
     state.value.previewPath = entry?.path ?? null
-    // one-shot: FilePreview reads it on mount only, so it must not leak to later opens
-    previewStartFullscreen.value = fullscreen
-    if (fullscreen) void nextTick(() => { previewStartFullscreen.value = false })
+    previewFullscreen.value = Boolean(entry) && (fullscreen || previewFullscreen.value)
   }
   if (current && previewDirty.value) {
     pendingPreviewDrop.value = apply
@@ -185,13 +189,11 @@ async function restoreBrowserState() {
   await refresh()
   if (!previewPath || !props.available || !agentId || sessionKey !== props.sessionKey || agentId !== props.agentId) return
   const request = ++metadataRequest
-  const fullscreen = state.value.previewFullscreen
-  state.value.previewFullscreen = false
   try {
     const file = asFileInfo(await api.fileInfo(agentId, previewPath))
-    if (request === metadataRequest && sessionKey === props.sessionKey && agentId === props.agentId && file) setPreview(file, false, fullscreen)
+    if (request === metadataRequest && sessionKey === props.sessionKey && agentId === props.agentId && file) setPreview(file)
   } catch {
-    // The preview may have been removed while this session was inactive.
+    if (request === metadataRequest && sessionKey === props.sessionKey && agentId === props.agentId) previewFullscreen.value = false
   }
 }
 
@@ -200,6 +202,7 @@ watch([() => props.sessionKey, () => props.agentId, () => props.available],
     if (sessionKey === previousSessionKey && agentId !== previousAgentId) {
       state.value.path = ''
       state.value.previewPath = null
+      state.value.previewFullscreen = false
     }
     void restoreBrowserState()
   },
@@ -268,12 +271,16 @@ async function openDir(target: string) {
   await open({ name: target.split('/').pop() || target, path: target, kind: 'directory' })
 }
 
+function navigate(target: string) {
+  cancelInlineEdit(true)
+  path.value = target
+  if (!previewFullscreen.value) setPreview(null)
+  void refresh()
+}
+
 async function open(entry: FileEntry, fullscreen = false) {
   if (entry.kind === 'directory') {
-    cancelInlineEdit(true)
-    path.value = entry.path
-    setPreview(null)
-    void refresh()
+    navigate(entry.path)
   } else {
     const request = ++metadataRequest
     try {
@@ -426,10 +433,7 @@ async function submitInlineEdit() {
 }
 
 function goUp() {
-  cancelInlineEdit(true)
-  path.value = parentPath.value
-  setPreview(null)
-  void refresh()
+  navigate(parentPath.value)
 }
 
 watch(path, () => { search.value = '' })
@@ -495,7 +499,7 @@ function serveRemaining(server: ServeServer): string {
 </script>
 
 <template>
-  <aside class="file-browser" :class="{ 'drag-active': dragActive }" :style="{ '--sidebar-w': `${settings.filesWidth}px` }" @dragenter.prevent="onDragEnter" @dragover.prevent @dragleave.prevent="onDragLeave" @drop.prevent="onDrop">
+  <aside class="file-browser" :class="{ 'drag-active': dragActive, 'has-fullscreen-preview': previewEntry && previewFullscreen }" :style="{ '--sidebar-w': `${settings.filesWidth}px` }" @dragenter.prevent="onDragEnter" @dragover.prevent @dragleave.prevent="onDragLeave" @drop.prevent="onDrop">
     <ResizeHandle orientation="horizontal" @drag="resizeWidth" @reset="settings.filesWidth = 310" />
     <header class="file-header">
       <div>
@@ -597,12 +601,11 @@ function serveRemaining(server: ServeServer): string {
 
     <FilePreview
       v-if="previewEntry"
-      :key="previewEntry.path"
+      v-model:fullscreen="previewFullscreen"
       :agent-id="agentId"
       :entry="previewEntry"
       :open-in-edit="openInEdit"
-      :start-fullscreen="previewStartFullscreen"
-      :style="{ height: `${settings.previewHeight}px` }"
+      :style="{ height: `${settings.previewHeight}px`, '--sidebar-w': `${settings.filesWidth}px` }"
       @resize="resizePreview"
       @close="setPreview(null)"
       @changed="onPreviewChanged"

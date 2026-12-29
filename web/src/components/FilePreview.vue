@@ -17,7 +17,8 @@ type PreviewView = 'render' | 'source' | 'edit'
 
 defineOptions({ inheritAttrs: false })
 
-const props = defineProps<{ agentId: string; entry: FileInfo; openInEdit?: boolean; startFullscreen?: boolean }>()
+const props = defineProps<{ agentId: string; entry: FileInfo; openInEdit?: boolean }>()
+const fullscreen = defineModel<boolean>('fullscreen', { default: false })
 const emit = defineEmits<{
   resize: [delta: number]
   close: []
@@ -37,7 +38,6 @@ const buffer = ref('')
 const loading = ref(false)
 const error = ref('')
 const refreshing = ref(false)
-const fullscreen = ref(false)
 const zoom = ref(100)
 const view = ref<PreviewView>('render')
 const savedAt = ref(0)
@@ -48,6 +48,7 @@ const conflict = ref<'stale' | 'exists' | null>(null)
 const gitBase = ref<GitBase | null>(null)
 const showDiff = ref(false)
 let gitBaseRequest = 0
+let textRequest = 0
 
 function fetchGitBase() {
   const request = ++gitBaseRequest
@@ -66,10 +67,13 @@ const liveDraft = computed(() => `${DRAFT_GUARD}<base href="${dirUrl.value}">${b
 // except the modified_at our own save echoes back through the parent
 watch([() => props.entry.path, () => props.entry.modified_at], ([path, modifiedAt], previous) => {
   if (previous && previous[0] === path && modifiedAt === savedAt.value) return
+  const request = ++textRequest
+  gitBaseRequest += 1
   error.value = ''
   saveError.value = ''
   conflict.value = null
   saving.value = false
+  loading.value = false
   savedAt.value = modifiedAt
   reloadCount.value = 0
   text.value = ''
@@ -77,16 +81,15 @@ watch([() => props.entry.path, () => props.entry.modified_at], ([path, modifiedA
   gitBase.value = null
   showDiff.value = false
   view.value = kind.value === 'text' ? (props.openInEdit ? 'edit' : render.value ? 'render' : 'source') : 'render'
-  fullscreen.value = props.startFullscreen || view.value === 'edit'
+  if (view.value === 'edit') fullscreen.value = true
   if (!previous || previous[0] !== path) zoom.value = 100
-  if (props.openInEdit) return  // a staged new file has nothing on disk to read yet
-  if (kind.value !== 'text') return
+  if (props.openInEdit || kind.value !== 'text') return  // staged new files and non-text kinds have no disk text to read
   fetchGitBase()
   loading.value = true
   api.textContent(props.agentId, path)
-    .then(value => { text.value = value; buffer.value = value })
-    .catch(reason => { error.value = errorMessage(reason, t('preview.textError')) })
-    .finally(() => { loading.value = false })
+    .then(value => { if (request === textRequest) { text.value = value; buffer.value = value } })
+    .catch(reason => { if (request === textRequest) error.value = errorMessage(reason, t('preview.textError')) })
+    .finally(() => { if (request === textRequest) loading.value = false })
 }, { immediate: true })
 
 watch(fullscreen, active => {
@@ -264,6 +267,7 @@ function discard() {
         <pre v-else-if="loading">{{ t('preview.loading') }}</pre>
         <CodeEditor
           v-else
+          :key="entry.path"
           v-model="buffer"
           :path="entry.path"
           :git-base="gitBase"
@@ -287,6 +291,7 @@ function discard() {
 
     <OfficePreview
       v-else-if="kind !== 'unsupported'"
+      :key="entry.path"
       v-model:zoom="zoom"
       :src="documentUrl"
       :format="kind"
