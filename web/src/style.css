@@ -554,7 +554,7 @@ body.resizing-y { cursor: row-resize; user-select: none; }
 .render-toggle button.active { color: var(--ink); background: var(--panel); box-shadow: 0 1px 2px rgba(0, 0, 0, .1); }
 .render-toggle .zoom-reset { min-width: 38px; width: auto; font: 10px/1 'Fira Code', monospace; }
 .preview-zoom-toggle .zoom-reset { min-width: 0; flex-shrink: 99; overflow: hidden; }
-.file-preview pre { min-height: 0; flex: 1; margin: 0; padding: 11px; overflow: auto; color: var(--code-ink); background: var(--code); font-size: calc(10px * var(--preview-zoom)); line-height: 1.55; white-space: pre; }
+.file-preview pre { min-height: 0; flex: 1; margin: 0; padding: 11px; overflow: auto; color: var(--code-ink); background: var(--code); font-size: calc(13px * var(--preview-zoom)); line-height: 1.55; white-space: pre; }
 .preview-viewport { min-height: 0; min-width: 0; flex: 1; overflow: auto; background: var(--panel); }
 .file-preview img { object-fit: contain; padding: 11px; background: var(--panel); }
 .preview-document { border: 0; background: var(--panel); }
@@ -564,8 +564,11 @@ body.resizing-y { cursor: row-resize; user-select: none; }
 .audio-stage { align-items: center; }
 .audio-stage audio { width: min(420px, 90%); }
 .preview-rendered { padding: 11px 14px; zoom: var(--preview-zoom); }
-.preview-editor { min-height: 0; flex: 1; width: 100%; margin: 0; padding: 11px; border: 0; outline: 0; resize: none; overflow: auto; color: var(--code-ink); background: var(--code); font: calc(10px * var(--preview-zoom))/1.55 'Fira Code', monospace; white-space: pre; tab-size: 2; }
-.preview-editor:focus-visible { outline: none; }
+.preview-editor { min-height: 0; flex: 1; width: 100%; display: flex; overflow: hidden; background: var(--code); }
+.preview-editor .cm-editor { width: 100%; height: 100%; background: var(--code); font: calc(13px * var(--preview-zoom))/1.55 'Fira Code', monospace; }
+.preview-editor .cm-editor.cm-focused { outline: none; }
+.preview-editor .cm-scroller { font-family: inherit; }
+.preview-editor .cm-gutters { background: var(--code); border-right: 1px solid color-mix(in srgb, var(--line) 35%, transparent); }
 .preview-banner { flex: none; display: flex; align-items: center; gap: 8px; padding: 5px 10px; color: var(--ink); background: var(--hover); font-size: 10px; }
 .preview-banner.error { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
 .preview-banner span { min-width: 0; flex: 1; overflow-wrap: anywhere; }

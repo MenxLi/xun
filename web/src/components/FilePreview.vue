@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { BookOpenText, CodeXml, FileQuestion, Maximize2, Minimize2, Pencil, RefreshCw, RotateCcw, Save, X, ZoomIn, ZoomOut } from 'lucide-vue-next'
 import ResizeHandle from './ResizeHandle.vue'
@@ -10,6 +10,8 @@ import { api, errorMessage, writeConflict } from '../api'
 import { highlightFile } from '../highlight'
 import { previewKind, renderKind, usesNativeViewer } from '../preview'
 import type { FileInfo, SavedFile } from '../types'
+
+const CodeEditor = defineAsyncComponent(() => import('./CodeEditor.vue'))
 
 type PreviewView = 'render' | 'source' | 'edit'
 
@@ -42,7 +44,7 @@ const reloadCount = ref(0)
 const saving = ref(false)
 const saveError = ref('')
 const conflict = ref<'stale' | 'exists' | null>(null)
-const editor = ref<HTMLTextAreaElement>()
+const editor = ref<{ focus: () => void }>()
 
 const dirty = computed(() => buffer.value !== text.value)
 const canEdit = computed(() => kind.value === 'text' && !error.value && !loading.value && fullscreen.value)
@@ -178,20 +180,6 @@ function discard() {
   buffer.value = text.value
   saveError.value = ''
 }
-
-function onEditorKeydown(event: KeyboardEvent) {
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
-    event.preventDefault()
-    void save()
-    return
-  }
-  if (event.key !== 'Tab') return
-  event.preventDefault()
-  const area = event.target as HTMLTextAreaElement
-  const start = area.selectionStart
-  buffer.value = area.value.slice(0, start) + '  ' + area.value.slice(area.selectionEnd)
-  void nextTick(() => area.setSelectionRange(start + 2, start + 2))
-}
 </script>
 
 <template>
@@ -252,14 +240,13 @@ function onEditorKeydown(event: KeyboardEvent) {
           <button class="banner-button danger" :disabled="saving" @click="save(true)">{{ t('preview.forceOverwrite') }}</button>
         </div>
         <div v-else-if="saveError" class="preview-banner error">{{ saveError }}</div>
-        <textarea
+        <CodeEditor
           v-if="view === 'edit'"
           ref="editor"
           v-model="buffer"
-          class="preview-editor"
-          spellcheck="false"
+          :path="entry.path"
           :aria-label="t('preview.editOf', { name: entry.name })"
-          @keydown="onEditorKeydown"
+          @save="save()"
         />
         <template v-else-if="render && view === 'render'">
           <div v-if="render === 'markdown'" class="preview-viewport">
