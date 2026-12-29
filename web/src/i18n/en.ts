@@ -255,6 +255,7 @@ export default {
     edit: 'Edit',
     editOf: 'Edit {name}',
     diff: 'Toggle diff',
+    vim: 'Toggle Vim mode',
     save: 'Save',
     saving: 'Saving…',
     saveFailed: 'Could not save file',

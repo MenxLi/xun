@@ -257,6 +257,7 @@ const zh: typeof en = {
     edit: '编辑',
     editOf: '编辑 {name}',
     diff: '切换差异对比',
+    vim: '切换 Vim 模式',
     save: '保存',
     saving: '保存中……',
     saveFailed: '无法保存文件',

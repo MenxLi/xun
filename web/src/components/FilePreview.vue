@@ -8,6 +8,7 @@ import OfficePreview from './office/OfficePreview.vue'
 import PreviewViewport from './PreviewViewport.vue'
 import { api, errorMessage, writeConflict } from '../api'
 import { previewKind, renderKind, usesNativeViewer } from '../preview'
+import { useSettingsStore } from '../stores/settings'
 import type { FileInfo, GitBase, SavedFile } from '../types'
 
 const CodeEditor = defineAsyncComponent(() => import('./CodeEditor.vue'))
@@ -24,6 +25,7 @@ const emit = defineEmits<{
   dirtyChange: [dirty: boolean]
 }>()
 const { t } = useI18n()
+const settings = useSettingsStore()
 
 const kind = computed(() => previewKind(props.entry))
 const render = computed(() => renderKind(props.entry.media_type, props.entry.path))
@@ -212,10 +214,11 @@ function discard() {
             <Pencil :size="13" />
           </button>
         </div>
-        <button v-if="(view === 'source' || view === 'edit') && gitBase?.tracked" class="icon-button" :class="{ active: showDiff }" :title="t('preview.diff')" :aria-pressed="showDiff" @click="showDiff = !showDiff">
+        <button v-if="(view === 'source' || view === 'edit') && gitBase?.tracked" class="icon-button" :class="{ active: showDiff }" :title="t('preview.diff')" :aria-pressed="showDiff" @mousedown.prevent @click="showDiff = !showDiff">
           <GitCompareArrows :size="14" />
         </button>
         <template v-if="view === 'edit'">
+          <button class="icon-button vim-toggle" :class="{ active: settings.vimMode }" :title="t('preview.vim')" :aria-pressed="settings.vimMode" @mousedown.prevent @click="settings.vimMode = !settings.vimMode">VIM</button>
           <button class="icon-button" :title="saveTitle" :disabled="!dirty || saving" @click="save()">
             <Save :size="14" />
           </button>
@@ -266,6 +269,7 @@ function discard() {
           :git-base="gitBase"
           :show-diff="showDiff"
           :readonly="view !== 'edit'"
+          :vim="settings.vimMode"
           :aria-label="t(view === 'edit' ? 'preview.editOf' : 'preview.previewOf', { name: entry.name })"
           @dblclick="view !== 'edit' && enterEdit()"
           @save="save()"

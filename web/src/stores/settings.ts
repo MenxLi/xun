@@ -8,6 +8,7 @@ export const useSettingsStore = defineStore('settings', {
     theme: 'system' as Theme,
     language: 'system' as Language,
     markdown: true,
+    vimMode: false,
     sessionsOpen: true,
     filesOpen: true,
     sessionsWidth: 216,

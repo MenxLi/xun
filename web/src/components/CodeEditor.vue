@@ -16,6 +16,7 @@ const props = defineProps<{
   gitBase?: GitBase | null
   showDiff?: boolean
   readonly?: boolean
+  vim?: boolean
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string]; save: [] }>()
 
@@ -23,8 +24,21 @@ const host = ref<HTMLElement>()
 const langCompartment = new Compartment()
 const diffCompartment = new Compartment()
 const readonlyCompartment = new Compartment()
+const vimCompartment = new Compartment()
 let view: EditorView | null = null
 let langRequest = 0
+let vimRequest = 0
+
+async function applyVim(enabled: boolean) {
+  const req = ++vimRequest
+  if (!enabled) {
+    view?.dispatch({ effects: vimCompartment.reconfigure([]) })
+    return
+  }
+  const { createVimExtension } = await import('../vimMode')
+  if (req !== vimRequest || !view) return
+  view.dispatch({ effects: vimCompartment.reconfigure(createVimExtension(view, () => emit('save'))) })
+}
 
 function readonlyExtension(): Extension {
   return props.readonly ? [EditorState.readOnly.of(true), EditorView.editable.of(false)] : []
@@ -77,6 +91,7 @@ onMounted(() => {
         { key: 'Mod-s', run: () => { emit('save'); return true } },
         indentWithTab,
       ])),
+      vimCompartment.of([]),
       basicSetup,
       oneDark,
       gitGutterExtension(),
@@ -92,13 +107,19 @@ onMounted(() => {
     ],
   })
   void applyLanguage(props.path)
+  if (props.vim && !props.readonly) void applyVim(true)
   if (props.gitBase) view.dispatch({ effects: setGitBase.of(props.gitBase) })
   if (!props.readonly) view.focus()
 })
 
 watch(() => props.readonly, isReadonly => {
   view?.dispatch({ effects: readonlyCompartment.reconfigure(readonlyExtension()) })
+  void applyVim(Boolean(props.vim && !isReadonly))
   if (!isReadonly) view?.focus()
+})
+
+watch(() => props.vim, enabled => {
+  void applyVim(Boolean(enabled && !props.readonly))
 })
 
 watch([() => props.gitBase, () => props.showDiff], ([base]) => {
@@ -116,6 +137,7 @@ watch(() => props.path, path => { void applyLanguage(path) })
 
 onBeforeUnmount(() => {
   langRequest++
+  vimRequest++
   view?.destroy()
   view = null
 })

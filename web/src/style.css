@@ -553,6 +553,7 @@ body.resizing-y { cursor: row-resize; user-select: none; }
 .file-preview header span { min-width: 0; flex: 1; overflow: hidden; font: 10px/1 'Fira Code', monospace; text-overflow: ellipsis; white-space: nowrap; }
 .preview-actions { flex: none; display: flex; align-items: center; gap: 2px; }
 .preview-actions .icon-button.active { color: var(--accent-dark); background: var(--accent-soft); }
+.preview-actions .vim-toggle { width: auto; padding: 0 5px; font: 700 9px/1 'Fira Code', monospace; letter-spacing: .04em; }
 .render-toggle { display: flex; align-items: center; gap: 1px; margin-right: 3px; padding: 2px; border-radius: 6px; background: var(--hover); }
 .render-toggle button { width: 24px; height: 20px; padding: 0; border: 0; border-radius: 4px; display: inline-grid; place-items: center; color: var(--muted); background: transparent; cursor: pointer; }
 .render-toggle button:hover:not(.active) { color: var(--ink); }
