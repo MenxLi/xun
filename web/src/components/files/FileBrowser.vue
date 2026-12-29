@@ -1,22 +1,23 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import type { ComponentPublicInstance } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ArrowLeft, Bot, Check, Clock, Copy, Download, File, FilePlus, Folder, FolderArchive, FolderPlus, FolderUp, Globe, Info, MoreHorizontal, Pencil, RefreshCw, Search, Square, Trash2, Upload, X } from 'lucide-vue-next'
-import ActionMenu from './ActionMenu.vue'
-import FilePreview from './preview/FilePreview.vue'
+import { Bot, ChevronRight, ChevronsDownUp, Download, File, FilePlus, Folder, FolderArchive, FolderPlus, FolderUp, Globe, Info, LoaderCircle, MoreHorizontal, Pencil, RefreshCw, Search, Trash2, Upload, X } from 'lucide-vue-next'
+import ActionMenu from '../ActionMenu.vue'
+import FilePreview from '../preview/FilePreview.vue'
 import FileInfoDialog from './FileInfoDialog.vue'
-import AppDialog from './AppDialog.vue'
-import OverlayScroll from './OverlayScroll.vue'
-import ResizeHandle from './ResizeHandle.vue'
+import ServeStrip from './ServeStrip.vue'
+import AppDialog from '../AppDialog.vue'
+import OverlayScroll from '../OverlayScroll.vue'
+import ResizeHandle from '../ResizeHandle.vue'
 import UploadNotice from './UploadNotice.vue'
-import { api, errorMessage } from '../api'
-import { copyText } from '../clipboard'
-import { useFileUpload } from '../upload'
-import { asFileInfo } from './preview/preview'
-import type { AgentInfo, FileEntry, FileInfo, PathInfo, SavedFile, ServeServer } from '../types'
-import { useSettingsStore } from '../stores/settings'
-import type { BrowserState } from '../stores/sessionBuffers'
+import { api, errorMessage } from '../../api'
+import { useFileUpload } from './upload'
+import { parentOf, resolveRelative, useFileTree } from './useFileTree'
+import { asFileInfo } from '../preview/preview'
+import type { AgentInfo, FileEntry, FileInfo, PathInfo, SavedFile } from '../../types'
+import { useSettingsStore } from '../../stores/settings'
+import type { BrowserState } from '../../stores/sessionBuffers'
 
 const props = defineProps<{ agents: AgentInfo[]; agentId: string; available: boolean | null; sessionKey: string }>()
 const state = defineModel<BrowserState>('state', { required: true })
@@ -33,10 +34,8 @@ const previewFullscreen = computed({
   get: () => state.value.previewFullscreen,
   set: value => { state.value.previewFullscreen = value },
 })
-const entries = ref<FileEntry[]>([])
-const gitStatus = ref<Record<string, string>>({})
+
 const search = ref('')
-const entryIcon = (entry: FileEntry) => entry.kind === 'directory' ? Folder : entry.name.toLowerCase() === 'agents.md' ? Bot : File
 const previewEntry = ref<FileInfo | null>(null)
 const openInEdit = ref(false)
 const infoEntry = ref<PathInfo | null>(null)
@@ -48,27 +47,36 @@ const previewDirty = ref(false)
 const pendingPreviewDrop = ref<(() => void) | null>(null)
 const inlineAction = ref<'create' | 'createFile' | 'move' | null>(null)
 const inlineEntry = ref<FileEntry | null>(null)
+const inlineParent = ref('')
 const inlineValue = ref('')
 const inlineBusy = ref(false)
 const inlineError = ref('')
 const inlineInput = ref<HTMLInputElement>()
-const filteredEntries = computed(() => {
-  const query = search.value.trim().toLowerCase()
-  if (!query) return entries.value
-  const editingPath = inlineAction.value === 'move' ? inlineEntry.value?.path : undefined
-  return entries.value.filter(entry => entry.path === editingPath || entry.name.toLowerCase().includes(query))
-})
-const loading = ref(false)
 const activeMenu = ref<'toolbar' | 'entry' | null>(null)
 const activeEntry = ref<FileEntry | null>(null)
 const menuAnchor = ref<HTMLElement | null>(null)
 const error = ref('')
-const servers = ref<ServeServer[]>([])
-const activeServers = computed(() => servers.value.filter(server => server.expires_at * 1000 > now.value))
-const serveBusy = ref(false)
-const copiedKey = ref('')
-const freshKey = ref('')
-const now = ref(Date.now())
+const serveStrip = ref<InstanceType<typeof ServeStrip> | null>(null)
+let metadataRequest = 0
+
+const currentAgent = computed(() => props.agents.find(agent => agent.identifier === props.agentId))
+
+const {
+  expanded, loadingDirs, loading, gitBadges, rootLoaded, rootEmpty, treeRows,
+  reset: resetTree, revealPath, pruneDirCache, toggleDir, collapseAll: collapseTree, refresh,
+} = useFileTree({
+  agentId: () => props.agentId,
+  available: () => props.available,
+  search: () => search.value,
+  inline: () => ({
+    action: inlineAction.value,
+    parent: inlineParent.value,
+    editingPath: inlineAction.value === 'move' ? inlineEntry.value?.path : undefined,
+  }),
+  onError: message => { error.value = message },
+  loadErrorFallback: () => t('files.loadError'),
+})
+
 const {
   setFileInput, browse, uploading, dragActive,
   notice: uploadNotice, onPick, onDrop, onDragEnter, onDragLeave,
@@ -79,34 +87,11 @@ const {
   onError: message => { error.value = message },
   onUploaded: () => refresh(),
 })
-let listingRequest = 0
-let gitStatusRequest = 0
-let metadataRequest = 0
-let serveTimer: number | undefined
-const currentAgent = computed(() => props.agents.find(agent => agent.identifier === props.agentId))
-const parentPath = computed(() => path.value.split('/').slice(0, -1).join('/'))
 
-function archiveName(path: string) {
-  return `${path.split('/').pop() || 'workspace'}.zip`
-}
+const fileIcon = (entry: FileEntry) => entry.name.toLowerCase() === 'agents.md' ? Bot : File
 
-// Resolve an edit value: a leading / is workspace-root-relative, anything
-// else is relative to the folder being browsed. Collapses ./.. segments.
-// Returns null when the result would climb out of the workspace root.
-function resolveRelative(value: string): string | null {
-  const joined = value.startsWith('/') || !path.value ? value : `${path.value}/${value}`
-  const segments: string[] = []
-  for (const segment of joined.split('/')) {
-    if (!segment || segment === '.') continue
-    if (segment === '..') {
-      if (!segments.length) return null
-      segments.pop()
-      continue
-    }
-    segments.push(segment)
-  }
-  return segments.join('/')
-}
+const archiveName = (target: string) => `${target.split('/').pop() || 'workspace'}.zip`
+const isServing = (target: string) => Boolean(serveStrip.value?.isServing(target))
 
 function toggleMenu(kind: 'toolbar' | 'entry', event: MouseEvent, entry?: FileEntry) {
   if (activeMenu.value === kind && (kind === 'toolbar' || activeEntry.value?.path === entry?.path)) {
@@ -123,13 +108,6 @@ function closeMenu() {
   activeEntry.value = null
   menuAnchor.value = null
 }
-
-onMounted(() => {
-  serveTimer = window.setInterval(() => { now.value = Date.now(); void loadServers() }, 30_000)
-})
-onBeforeUnmount(() => {
-  window.clearInterval(serveTimer)
-})
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
@@ -177,17 +155,21 @@ async function restoreBrowserState() {
   const sessionKey = props.sessionKey
   const agentId = props.agentId
   const previewPath = state.value.previewPath
+  const initialDir = state.value.path
   metadataRequest += 1
   search.value = ''
   closeMenu()
   cancelInlineEdit(true)
+  resetTree()
   previewEntry.value = null
   previewDirty.value = false
   pendingPreviewDrop.value = null
   infoEntry.value = null
-  void loadServers()
   await refresh()
-  if (!previewPath || !props.available || !agentId || sessionKey !== props.sessionKey || agentId !== props.agentId) return
+  if (sessionKey !== props.sessionKey || agentId !== props.agentId) return
+  if (initialDir) void revealPath(initialDir, true)
+  if (!previewPath || !props.available || !agentId) return
+  void revealPath(previewPath, false)
   const request = ++metadataRequest
   try {
     const file = asFileInfo(await api.fileInfo(agentId, previewPath))
@@ -209,79 +191,39 @@ watch([() => props.sessionKey, () => props.agentId, () => props.available],
   { immediate: true },
 )
 
-const gitBadges = computed(() => {
-  const badges: Record<string, { label: string; kind: string; title: string }> = {}
-  for (const [filePath, code] of Object.entries(gitStatus.value)) {
-    if (code === '??') badges[filePath] = { label: 'U', kind: 'untracked', title: 'Untracked' }
-    else {
-      const [x, y] = code
-      badges[filePath] = x !== ' ' && y !== ' '
-        ? { label: `${x}${y}`, kind: 'modified', title: `Staged (${x}) & Changed (${y})` }
-        : x !== ' '
-          ? { label: x, kind: 'staged', title: `Staged (${x})` }
-          : { label: y, kind: 'modified', title: `Changed (${y})` }
-    }
-    for (let slash = filePath.lastIndexOf('/'); slash > 0; slash = filePath.lastIndexOf('/', slash - 1)) {
-      const dir = filePath.slice(0, slash)
-      if (!badges[dir]) badges[dir] = { label: '•', kind: 'dir', title: 'Contains git changes' }
-    }
-  }
-  return badges
-})
-
-function loadGitStatus() {
-  const request = ++gitStatusRequest
-  if (!props.available || !props.agentId) { gitStatus.value = {}; return }
-  api.gitStatus(props.agentId)
-    .then(data => { if (request === gitStatusRequest) gitStatus.value = data.entries })
-    .catch(() => { if (request === gitStatusRequest) gitStatus.value = {} })
-}
-
-async function refresh() {
-  const request = ++listingRequest
-  if (!props.available || !props.agentId) {
-    entries.value = []
-    gitStatus.value = {}
-    error.value = ''
-    return
-  }
-  loadGitStatus()
-  loading.value = true
-  error.value = ''
-  try {
-    const listing = await api.files(props.agentId, path.value)
-    if (request === listingRequest) entries.value = listing.entries
-  } catch (reason) {
-    if (request === listingRequest) error.value = errorMessage(reason, t('files.loadError'))
-  } finally {
-    if (request === listingRequest) loading.value = false
-  }
-}
-
 defineExpose({ refresh, openPath, openDir })
 
 // Open a workspace file in the preview pane from outside the listing (e.g. a
 // file reference in a message), maximized since there is no listing context.
 async function openPath(target: string) {
+  void revealPath(target, false)
   await open({ name: target.split('/').pop() || target, path: target, kind: 'file' }, true)
 }
 
-// Browse a folder referenced from outside the listing (e.g. a message card).
+// Reveal and expand a folder referenced from outside the listing (e.g. a message card).
 async function openDir(target: string) {
-  await open({ name: target.split('/').pop() || target, path: target, kind: 'directory' })
+  path.value = target
+  await revealPath(target, true)
 }
 
-function navigate(target: string) {
+function collapseAll() {
   cancelInlineEdit(true)
-  path.value = target
-  if (!previewFullscreen.value) setPreview(null)
-  void refresh()
+  collapseTree()
+  path.value = ''
+}
+
+function pruneDirectory(prefix: string) {
+  pruneDirCache(prefix)
+  if (path.value === prefix || path.value.startsWith(`${prefix}/`)) path.value = parentOf(prefix)
 }
 
 async function open(entry: FileEntry, fullscreen = false) {
   if (entry.kind === 'directory') {
-    navigate(entry.path)
+    cancelInlineEdit(true)
+    path.value = entry.path
+    toggleDir(entry.path)
   } else {
+    path.value = parentOf(entry.path)
     const request = ++metadataRequest
     try {
       const file = asFileInfo(await api.fileInfo(props.agentId, entry.path))
@@ -328,7 +270,8 @@ async function submitDelete() {
     if (previewEntry.value?.path === entry.path) setPreview(null)
     // a server whose directory was just deleted can only 404; retire it
     if (entry.kind === 'directory') {
-      await Promise.all(servers.value.filter(server => server.path === entry.path).map(server => stopServing(server)))
+      pruneDirectory(entry.path)
+      await serveStrip.value?.stopForPath(entry.path)
     }
     dialogBusy.value = false
     closeDialog()
@@ -361,8 +304,11 @@ function setInlineInput(element: Element | ComponentPublicInstance | null) {
   inlineInput.value = element instanceof HTMLInputElement ? element : undefined
 }
 
-function startInlineEdit(action: 'create' | 'createFile' | 'move', entry: FileEntry | null = null) {
+async function startInlineEdit(action: 'create' | 'createFile' | 'move', entry: FileEntry | null = null, parentOverride?: string) {
   closeMenu()
+  const parent = action === 'move' && entry ? parentOf(entry.path) : (parentOverride ?? path.value)
+  inlineParent.value = parent
+  if (action !== 'move' && parent) await revealPath(parent, true)
   inlineAction.value = action
   inlineEntry.value = entry
   inlineValue.value = action === 'create' ? t('files.newFolder')
@@ -381,6 +327,7 @@ function startInlineEdit(action: 'create' | 'createFile' | 'move', entry: FileEn
 async function submitInlineEdit() {
   const action = inlineAction.value
   const entry = inlineEntry.value
+  const parent = inlineParent.value
   const value = inlineValue.value.trim()
   if (!action || inlineBusy.value) return
   if (!value) {
@@ -388,7 +335,7 @@ async function submitInlineEdit() {
     return
   }
 
-  const target = resolveRelative(value)
+  const target = resolveRelative(value, parent)
   if (action === 'move' && (target === null || target === entry?.path)) {
     cancelInlineEdit()
     return
@@ -416,9 +363,11 @@ async function submitInlineEdit() {
       await api.move(props.agentId, entry.path, target)
       if (previewEntry.value?.path === entry.path) setPreview(null)
       if (entry.kind === 'directory') {
-        await Promise.all(servers.value.filter(server => server.path === entry.path).map(server => stopServing(server)))
+        pruneDirectory(entry.path)
+        await serveStrip.value?.stopForPath(entry.path)
       }
     }
+    await revealPath(target, false)
     inlineBusy.value = false
     cancelInlineEdit()
     await refresh()
@@ -432,70 +381,10 @@ async function submitInlineEdit() {
   }
 }
 
-function goUp() {
-  navigate(parentPath.value)
-}
-
-watch(path, () => { search.value = '' })
-
-async function loadServers() {
-  if (!props.available || !props.agentId) {
-    servers.value = []
-    return
-  }
-  const agentId = props.agentId
-  try {
-    const listing = await api.serveServers(agentId)
-    if (props.agentId === agentId) servers.value = listing.servers
-  } catch {
-    servers.value = []
-  }
-}
-
-const servingFor = (target: string) => activeServers.value.find(server => server.path === target)
-
-async function servePath(target: string) {
+function servePath(target: string) {
   closeMenu()
-  if (serveBusy.value || servingFor(target)) return
-  const agentId = props.agentId
-  serveBusy.value = true
-  error.value = ''
-  try {
-    const server = await api.startServe(agentId, target)
-    if (props.agentId !== agentId) return
-    servers.value = [...servers.value, server]
-    now.value = Date.now()
-    freshKey.value = server.key
-    window.setTimeout(() => { if (freshKey.value === server.key) freshKey.value = '' }, 4000)
-  } catch (reason) {
-    if (props.agentId === agentId) error.value = errorMessage(reason, t('files.serveFailed'))
-  } finally {
-    serveBusy.value = false
-  }
+  void serveStrip.value?.serve(target)
 }
-
-async function stopServing(server: ServeServer) {
-  const agentId = props.agentId
-  try {
-    await api.stopServe(agentId, server.key)
-    if (props.agentId === agentId) servers.value = servers.value.filter(item => item.key !== server.key)
-  } catch (reason) {
-    if (props.agentId === agentId) error.value = errorMessage(reason, t('files.serveStopFailed'))
-  }
-}
-
-async function copyServeUrl(server: ServeServer) {
-  await copyText(api.serveHref(server))
-  copiedKey.value = server.key
-  window.setTimeout(() => { if (copiedKey.value === server.key) copiedKey.value = '' }, 2000)
-}
-
-function serveRemaining(server: ServeServer): string {
-  const seconds = Math.max(0, Math.round(server.expires_at - now.value / 1000))
-  const minutes = Math.ceil(seconds / 60)
-  return minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : minutes <= 1 ? '<1m' : `${minutes}m`
-}
-
 </script>
 
 <template>
@@ -510,11 +399,13 @@ function serveRemaining(server: ServeServer): string {
     </header>
 
     <div class="file-toolbar">
-      <button class="icon-button" :title="t('files.parentFolder')" :disabled="!available || !agentId || !path" @click="goUp"><ArrowLeft :size="16" /></button>
       <div class="crumb" :title="path || currentAgent?.workdir">{{ path || '/' }}</div>
-      <button class="icon-button" :title="t('files.refresh')" :disabled="!available || !agentId" @click="refresh"><RefreshCw :size="16" :class="{ spinning: loading }" /></button>
+      <button class="icon-button" :title="t('files.newFile')" :disabled="!available || !agentId" @click="startInlineEdit('createFile')"><FilePlus :size="15" /></button>
+      <button class="icon-button" :title="t('files.newFolder')" :disabled="!available || !agentId" @click="startInlineEdit('create')"><FolderPlus :size="15" /></button>
+      <button class="icon-button" :title="t('files.collapseAll')" :disabled="!expanded.size" @click="collapseAll"><ChevronsDownUp :size="15" /></button>
+      <button class="icon-button" :title="t('files.refresh')" :disabled="!available || !agentId" @click="refresh"><RefreshCw :size="15" :class="{ spinning: loading }" /></button>
       <div class="file-menu-wrap" @click.stop>
-        <button class="icon-button" :title="t('files.fileActions')" :disabled="!available || !agentId" :aria-expanded="activeMenu === 'toolbar'" @click="toggleMenu('toolbar', $event)"><MoreHorizontal :size="17" /></button>
+        <button class="icon-button" :title="t('files.fileActions')" :disabled="!available || !agentId" :aria-expanded="activeMenu === 'toolbar'" @click="toggleMenu('toolbar', $event)"><MoreHorizontal :size="16" /></button>
       </div>
       <input :ref="setFileInput" hidden type="file" multiple @change="onPick">
     </div>
@@ -525,63 +416,65 @@ function serveRemaining(server: ServeServer): string {
       <button v-if="search" class="icon-button" @click="search = ''"><X :size="13" /></button>
     </div>
     <div v-if="error" class="file-error">{{ error }}</div>
-    <div v-if="activeServers.length" class="serve-strip">
-      <div v-for="server in activeServers" :key="server.key" class="serve-row" :class="{ fresh: server.key === freshKey }">
-        <Globe :size="13" />
-        <a class="serve-path" :href="api.serveHref(server)" target="_blank" rel="noopener" :title="`${server.path || '/'} — ${api.serveHref(server)}`">{{ server.path || '/' }}</a>
-        <span class="serve-expiry" :class="{ soon: server.expires_at * 1000 - now < 600_000 }" :title="t('files.serveExpires', { time: serveRemaining(server) })">
-          <Clock :size="10" />{{ serveRemaining(server) }}
-        </span>
-        <button class="icon-button" :title="copiedKey === server.key ? t('files.serveCopied') : t('files.serveCopy')" @click="copyServeUrl(server)">
-          <Check v-if="copiedKey === server.key" :size="13" />
-          <Copy v-else :size="13" />
-        </button>
-        <button class="icon-button danger" :title="t('files.serveStop')" @click="stopServing(server)"><Square :size="12" /></button>
-      </div>
-    </div>
-    <OverlayScroll class="file-list" :aria-busy="loading || uploading">
+    <ServeStrip ref="serveStrip" :agent-id="agentId" :available="available" @error="message => error = message" />
+    <OverlayScroll class="file-list" :aria-busy="loading || uploading" @click.self="path = ''">
       <div v-if="available === false" class="file-empty">{{ t('files.accessDisabled') }}</div>
-      <div v-else-if="available && agentId && !loading && !entries.length && inlineAction === null" class="file-empty">{{ t('files.emptyFolder') }}</div>
-      <div v-else-if="available && agentId && !loading && !filteredEntries.length && inlineAction === null" class="file-empty">{{ t('files.noMatches') }}</div>
-      <div v-if="inlineAction === 'create' || inlineAction === 'createFile'" class="file-row editing">
-        <div class="file-name inline-name">
-          <Folder v-if="inlineAction === 'create'" :size="16" />
-          <File v-else :size="16" />
+      <div v-else-if="available && agentId && !loading && rootEmpty && inlineAction === null" class="file-empty">{{ t('files.emptyFolder') }}</div>
+      <div v-else-if="available && agentId && !loading && rootLoaded && !treeRows.length && inlineAction === null" class="file-empty">{{ t('files.noMatches') }}</div>
+      <div
+        v-for="row in treeRows"
+        :key="row.key"
+        class="file-row"
+        :class="row.kind === 'create'
+          ? { editing: true }
+          : { active: state.previewPath === row.entry.path, selected: row.entry.kind === 'directory' && path === row.entry.path }"
+        :style="{ '--depth': row.depth }"
+      >
+        <div v-if="row.kind === 'create' || (inlineAction === 'move' && inlineEntry?.path === row.entry.path)" class="file-name inline-name">
+          <span class="tree-icon">
+            <ChevronRight v-if="row.kind === 'entry' && row.entry.kind === 'directory'" :size="14" :class="{ open: expanded.has(row.entry.path) }" class="tree-chevron" />
+            <Folder v-else-if="row.kind === 'create' && row.action === 'create'" :size="14" />
+            <component :is="row.kind === 'entry' ? fileIcon(row.entry) : File" v-else :size="14" />
+          </span>
           <input :ref="setInlineInput" v-model="inlineValue" :disabled="inlineBusy" :aria-invalid="!!inlineError" :title="inlineError || t('files.pathHint')" @input="inlineError = ''; error = ''" @keydown.enter.prevent="submitInlineEdit" @keydown.esc.prevent.stop="cancelInlineEdit()" @blur="submitInlineEdit">
         </div>
-      </div>
-      <div v-for="entry in filteredEntries" :key="entry.path" class="file-row" :class="{ active: state.previewPath === entry.path }">
-        <div v-if="inlineAction === 'move' && inlineEntry?.path === entry.path" class="file-name inline-name">
-          <component :is="entryIcon(entry)" :size="16" />
-          <input :ref="setInlineInput" v-model="inlineValue" :disabled="inlineBusy" :aria-invalid="!!inlineError" :title="inlineError || t('files.pathHint')" @input="inlineError = ''; error = ''" @keydown.enter.prevent="submitInlineEdit" @keydown.esc.prevent.stop="cancelInlineEdit()" @blur="submitInlineEdit">
-        </div>
-        <button v-else class="file-name" :title="entry.name" @click="open(entry)">
-          <component :is="entryIcon(entry)" :size="16" />
-          <span>{{ entry.name }}</span>
-          <span v-if="servingFor(entry.path)" class="row-serve-badge" :title="t('files.serveRunning')"><Globe :size="11" /></span>
-          <i v-if="gitBadges[entry.path]" class="row-git-badge" :class="gitBadges[entry.path].kind" :title="gitBadges[entry.path].title">{{ gitBadges[entry.path].label }}</i>
-        </button>
-        <div v-if="inlineEntry?.path !== entry.path" class="file-menu-wrap file-actions" :class="{ open: activeMenu === 'entry' && activeEntry?.path === entry.path }" @click.stop>
-          <button class="icon-button" :title="t('files.fileActions')" :aria-expanded="activeMenu === 'entry' && activeEntry?.path === entry.path" @click="toggleMenu('entry', $event, entry)"><MoreHorizontal :size="15" /></button>
-        </div>
+        <template v-else>
+          <button class="file-name" :title="row.entry.path" @click="open(row.entry)">
+            <span class="tree-icon">
+              <template v-if="row.entry.kind === 'directory'">
+                <LoaderCircle v-if="loadingDirs.has(row.entry.path)" :size="12" class="spinning" />
+                <ChevronRight v-else :size="14" class="tree-chevron" :class="{ open: expanded.has(row.entry.path) }" />
+              </template>
+              <component :is="fileIcon(row.entry)" v-else :size="14" />
+            </span>
+            <span>{{ row.entry.name }}</span>
+            <span v-if="isServing(row.entry.path)" class="row-serve-badge" :title="t('files.serveRunning')"><Globe :size="11" /></span>
+            <i v-if="gitBadges[row.entry.path]" class="row-git-badge" :class="gitBadges[row.entry.path].kind" :title="gitBadges[row.entry.path].title">{{ gitBadges[row.entry.path].label }}</i>
+          </button>
+          <div class="file-menu-wrap file-actions" :class="{ open: activeMenu === 'entry' && activeEntry?.path === row.entry.path }" @click.stop>
+            <button class="icon-button" :title="t('files.fileActions')" :aria-expanded="activeMenu === 'entry' && activeEntry?.path === row.entry.path" @click="toggleMenu('entry', $event, row.entry)"><MoreHorizontal :size="14" /></button>
+          </div>
+        </template>
       </div>
     </OverlayScroll>
 
     <ActionMenu :anchor="menuAnchor" @close="closeMenu">
       <template v-if="activeMenu === 'toolbar'">
-        <button @click="startInlineEdit('create')"><FolderPlus :size="14" /><span>{{ t('files.newFolder') }}</span></button>
-        <button @click="startInlineEdit('createFile')"><FilePlus :size="14" /><span>{{ t('files.newFile') }}</span></button>
         <button :disabled="uploading" @click="browse(false); closeMenu()"><Upload :size="14" /><span>{{ t('files.uploadFiles') }}</span></button>
         <button :disabled="uploading" @click="browse(true); closeMenu()"><FolderUp :size="14" /><span>{{ t('files.uploadFolder') }}</span></button>
         <a :href="api.archiveUrl(agentId, path)" :download="archiveName(path)" @click="closeMenu"><FolderArchive :size="14" /><span>{{ t('files.downloadFolder') }}</span></a>
-        <button :disabled="serveBusy || !available || !!servingFor(path)" @click="servePath(path)"><Globe :size="14" /><span>{{ servingFor(path) ? t('files.serveRunning') : t('files.serveHere') }}</span></button>
+        <button :disabled="serveStrip?.busy || !available || isServing(path)" @click="servePath(path)"><Globe :size="14" /><span>{{ isServing(path) ? t('files.serveRunning') : t('files.serveHere') }}</span></button>
       </template>
       <template v-else-if="activeEntry">
+        <template v-if="activeEntry.kind === 'directory'">
+          <button @click="startInlineEdit('createFile', null, activeEntry.path)"><FilePlus :size="14" /><span>{{ t('files.newFile') }}</span></button>
+          <button @click="startInlineEdit('create', null, activeEntry.path)"><FolderPlus :size="14" /><span>{{ t('files.newFolder') }}</span></button>
+        </template>
         <button @click="showInfo(activeEntry)"><Info :size="14" /><span>{{ t('files.info') }}</span></button>
         <button @click="startInlineEdit('move', activeEntry)"><Pencil :size="14" /><span>{{ t('files.renameOrMove') }}</span></button>
         <a v-if="activeEntry.kind === 'file'" :href="api.downloadUrl(agentId, activeEntry.path)" :download="activeEntry.name" @click="closeMenu"><Download :size="14" /><span>{{ t('files.download') }}</span></a>
         <a v-else :href="api.archiveUrl(agentId, activeEntry.path)" :download="archiveName(activeEntry.path)" @click="closeMenu"><FolderArchive :size="14" /><span>{{ t('files.downloadFolder') }}</span></a>
-        <button v-if="activeEntry.kind === 'directory'" :disabled="serveBusy || !available || !!servingFor(activeEntry.path)" @click="servePath(activeEntry.path)"><Globe :size="14" /><span>{{ servingFor(activeEntry.path) ? t('files.serveRunning') : t('files.serve') }}</span></button>
+        <button v-if="activeEntry.kind === 'directory'" :disabled="serveStrip?.busy || !available || isServing(activeEntry.path)" @click="servePath(activeEntry.path)"><Globe :size="14" /><span>{{ isServing(activeEntry.path) ? t('files.serveRunning') : t('files.serve') }}</span></button>
         <button class="danger" @click="openDeleteDialog(activeEntry)"><Trash2 :size="14" /><span>{{ t('common.delete') }}</span></button>
       </template>
     </ActionMenu>

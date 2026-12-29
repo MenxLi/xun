@@ -190,6 +190,7 @@ export default {
     files: 'Files',
     closeFiles: 'Close files',
     parentFolder: 'Parent folder',
+    collapseAll:  'Collapse folders',
     refresh: 'Refresh',
     fileActions: 'File actions',
     accessDisabled: 'File access is disabled.',

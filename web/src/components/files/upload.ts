@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue'
 import type { ComponentPublicInstance } from 'vue'
-import { api } from './api'
-import i18n from './i18n'
+import { api } from '../../api'
+import i18n from '../../i18n'
 
 export type UploadGroup = { dir: string; files: File[] }
 export type UploadNotice = { files: string[]; status: 'uploading' | 'complete' | 'failed'; error?: string }

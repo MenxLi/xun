@@ -192,6 +192,7 @@ const zh: typeof en = {
     files: '文件',
     closeFiles: '关闭文件列表',
     parentFolder: '上级目录',
+    collapseAll:  '折叠全部文件夹',
     refresh: '刷新',
     fileActions: '文件操作',
     accessDisabled: '文件访问已禁用。',

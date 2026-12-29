@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import AppDialog from './AppDialog.vue'
-import type { PathInfo } from '../types'
+import AppDialog from '../AppDialog.vue'
+import type { PathInfo } from '../../types'
 
 defineProps<{ entry: PathInfo | null; error?: string; title?: string }>()
 const emit = defineEmits<{ close: [] }>()
