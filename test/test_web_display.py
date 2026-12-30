@@ -1,6 +1,7 @@
 import base64
 import shlex
 import shutil
+import subprocess
 import threading
 import time
 import unittest
@@ -570,6 +571,30 @@ class WebDisplayTest(unittest.TestCase):
 
         missing = self.client.get("api/files/agent-1/content/missing.txt")
         self.assertEqual(missing.status_code, 404)
+
+    def test_git_status_reports_nested_repositories(self) -> None:
+        (self.root / "note.md").write_text("note", encoding="utf-8")
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        subprocess.run(["git", "add", "."], cwd=self.root, check=True)
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init"], cwd=self.root, check=True)
+        subprocess.run(["git", "checkout", "-qb", "feature"], cwd=self.root, check=True)
+        subprocess.run(["git", "init", "-q", "sub"], cwd=self.root, check=True)
+        (self.root / "note.md").write_text("changed", encoding="utf-8")
+        (self.root / "new.txt").write_text("new", encoding="utf-8")
+        (self.root / "sub" / "inner.md").write_text("inner", encoding="utf-8")
+
+        status = self.client.get("api/git/agent-1/status", params={"path": ""}).json()
+        self.assertEqual(status["branch"], "feature")
+        # porcelain collapses the nested repo into the untracked "sub" dir
+        self.assertEqual(status["entries"], {"new.txt": "??", "note.md": " M", "sub": "??"})
+
+        nested = self.client.get("api/git/agent-1/status", params={"path": "sub"}).json()
+        self.assertEqual(nested["entries"], {"sub/inner.md": "??"})
+
+        self.assertEqual(self.client.get("api/git/agent-1/status", params={"path": "../etc"}).status_code, 400)
+        missing = self.client.get("api/git/agent-1/status", params={"path": "nope"})
+        self.assertEqual(missing.status_code, 200)
+        self.assertEqual(missing.json(), {"branch": None, "entries": {}})
 
     def test_serve_directory_as_temporary_website(self) -> None:
         site = self.root / "site"

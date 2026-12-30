@@ -6,6 +6,7 @@ import { Bot, ChevronRight, ChevronsDownUp, Download, File, FilePlus, Folder, Fo
 import ActionMenu from '../ActionMenu.vue'
 import FilePreview from '../preview/FilePreview.vue'
 import FileInfoDialog from './FileInfoDialog.vue'
+import GitChangesPanel from './GitChangesPanel.vue'
 import ServeStrip from './ServeStrip.vue'
 import AppDialog from '../AppDialog.vue'
 import OverlayScroll from '../OverlayScroll.vue'
@@ -34,6 +35,8 @@ const path = computed({
 const search = ref('')
 const previewEntry = ref<FileInfo | null>(null)
 const infoEntry = ref<PathInfo | null>(null)
+const gitChangesDir = ref<string | null>(null)
+const gitRefreshKey = ref(0)
 const dialog = ref<'delete' | null>(null)
 const dialogEntry = ref<FileEntry | null>(null)
 const dialogError = ref('')
@@ -57,8 +60,9 @@ let metadataRequest = 0
 const currentAgent = computed(() => props.agents.find(agent => agent.identifier === props.agentId))
 
 const {
-  expanded, loadingDirs, loading, gitBranch, gitRepos, gitBadges, isIgnored, rootLoaded, rootEmpty, treeRows,
-  reset: resetTree, revealPath, pruneDirCache, toggleDir, collapseAll: collapseTree, refresh,
+  expanded, loadingDirs, loading, gitBranch, gitRepos, gitStatus, gitBadges, gitChangeCount,
+  isIgnored, rootLoaded, rootEmpty, treeRows,
+  reset: resetTree, revealPath, pruneDirCache, toggleDir, collapseAll: collapseTree, refresh, loadGitStatus,
 } = useFileTree({
   agentId: () => props.agentId,
   available: () => props.available,
@@ -159,6 +163,7 @@ async function restoreBrowserState() {
   previewDirty.value = false
   pendingPreviewDrop.value = null
   infoEntry.value = null
+  gitChangesDir.value = null
   await refresh()
   if (sessionKey !== props.sessionKey || agentId !== props.agentId) return
   if (initialDir) void revealPath(initialDir, true)
@@ -280,6 +285,7 @@ function onPreviewChanged(saved: SavedFile) {
   if (previewEntry.value?.path === saved.path) {
     previewEntry.value = { ...previewEntry.value, size: saved.size, modified_at: saved.modified_at }
   }
+  gitRefreshKey.value += 1
   void refresh()
 }
 
@@ -372,6 +378,14 @@ async function submitInlineEdit() {
   }
 }
 
+function toggleRootGitChanges() {
+  gitChangesDir.value = gitChangesDir.value === '' ? null : ''
+}
+
+function openFromGitChanges(target: string) {
+  void open({ name: target.split('/').pop() || target, path: target, kind: 'file' })
+}
+
 function servePath(target: string) {
   closeMenu()
   void serveStrip.value?.serve(target)
@@ -386,7 +400,18 @@ function servePath(target: string) {
         <span class="eyebrow">{{ t('files.workspace') }}</span>
         <div class="file-header-row">
           <strong>{{ currentAgent?.name || t('files.files') }}</strong>
-          <span v-if="gitBranch" class="git-branch-badge" :title="gitBranch"><GitBranch :size="11" />{{ gitBranch }}</span>
+          <button
+            v-if="gitBranch"
+            type="button"
+            class="git-branch-badge"
+            :class="{ active: gitChangesDir === '' }"
+            :title="t('files.gitChanges')"
+            @click="toggleRootGitChanges"
+          >
+            <GitBranch :size="11" />
+            <span>{{ gitBranch }}</span>
+            <span v-if="gitChangeCount" class="git-branch-count">{{ gitChangeCount }}</span>
+          </button>
         </div>
       </div>
       <button class="icon-button mobile-close" :title="t('files.closeFiles')" @click="emit('close')"><X :size="18" /></button>
@@ -411,7 +436,20 @@ function servePath(target: string) {
     </div>
     <div v-if="error" class="file-error">{{ error }}</div>
     <ServeStrip ref="serveStrip" :agent-id="agentId" :available="available" @error="message => error = message" />
-    <OverlayScroll class="file-list" :aria-busy="loading || uploading" @click.self="path = ''">
+    <GitChangesPanel
+      v-if="gitChangesDir !== null"
+      :agent-id="agentId"
+      :dir="gitChangesDir"
+      :root-branch="gitBranch"
+      :root-entries="gitStatus"
+      :active-path="state.previewPath"
+      :search="search"
+      :refresh-key="gitRefreshKey"
+      @close="gitChangesDir = null"
+      @open-file="openFromGitChanges"
+      @refresh-root="loadGitStatus()"
+    />
+    <OverlayScroll v-else class="file-list" :aria-busy="loading || uploading" @click.self="path = ''">
       <div v-if="available === false" class="file-empty">{{ t('files.accessDisabled') }}</div>
       <div v-else-if="available && agentId && !loading && rootEmpty && inlineAction === null" class="file-empty">{{ t('files.emptyFolder') }}</div>
       <div v-else-if="available && agentId && !loading && rootLoaded && !treeRows.length && inlineAction === null" class="file-empty">{{ t('files.noMatches') }}</div>
@@ -442,10 +480,16 @@ function servePath(target: string) {
               <component :is="fileIcon(row.entry)" v-else :size="14" />
             </span>
             <span>{{ row.entry.name }}</span>
-            <span v-if="row.entry.kind === 'directory' && gitRepos.has(row.entry.path)" class="row-git-repo-badge" title="Git repository"><GitBranch :size="11" /></span>
             <span v-if="isServing(row.entry.path)" class="row-serve-badge" :title="t('files.serveRunning')"><Globe :size="11" /></span>
             <i v-if="gitBadges[row.entry.path]" class="row-git-badge" :class="gitBadges[row.entry.path].kind" :title="gitBadges[row.entry.path].title">{{ gitBadges[row.entry.path].label }}</i>
           </button>
+          <button
+            v-if="row.entry.kind === 'directory' && gitRepos.has(row.entry.path)"
+            type="button"
+            class="row-git-repo-badge"
+            :title="t('files.gitChanges')"
+            @click="gitChangesDir = row.entry.path"
+          ><GitBranch :size="11" /></button>
           <div class="file-menu-wrap file-actions" :class="{ open: activeMenu === 'entry' && activeEntry?.path === row.entry.path }" @click.stop>
             <button class="icon-button" :title="t('files.fileActions')" :aria-expanded="activeMenu === 'entry' && activeEntry?.path === row.entry.path" @click="toggleMenu('entry', $event, row.entry)"><MoreHorizontal :size="14" /></button>
           </div>

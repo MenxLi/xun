@@ -1,4 +1,4 @@
-import type { AgentInfo, CommandInfo, DisplayEvent, FileListing, GitBase, ImageDescriptor, ModelCapabilities, PathInfo, PendingPrompt, PortProxy, SavedFile, ServeServer, SessionInfo, SessionList, SteeringItem, WebConfig } from './types'
+import type { AgentInfo, CommandInfo, DisplayEvent, FileListing, GitBase, GitStatus, ImageDescriptor, ModelCapabilities, PathInfo, PendingPrompt, PortProxy, SavedFile, ServeServer, SessionInfo, SessionList, SteeringItem, WebConfig } from './types'
 import i18n from './i18n'
 
 const configuredServiceRoot = import.meta.env.VITE_XUN_BASE_PATH as string | undefined
@@ -157,8 +157,8 @@ export const api = {
     request<PathInfo>(appUrl(`/api/files/${encodeURIComponent(agentId)}/info?${query({ path })}`)),
   gitBase: (agentId: string, path: string) =>
     request<GitBase>(appUrl(`/api/git/${encodeURIComponent(agentId)}/base?${query({ path })}`)),
-  gitStatus: (agentId: string) =>
-    request<{ branch: string | null; entries: Record<string, string> }>(appUrl(`/api/git/${encodeURIComponent(agentId)}/status`)),
+  gitStatus: (agentId: string, path?: string) =>
+    request<GitStatus>(appUrl(`/api/git/${encodeURIComponent(agentId)}/status?${query({ path: path ?? '' })}`)),
   contentUrl: (agentId: string, path: string) =>
     appUrl(`/api/files/${encodeURIComponent(agentId)}/content/${path.split('/').map(encodeURIComponent).join('/')}`),
   textContent: (agentId: string, path: string) =>

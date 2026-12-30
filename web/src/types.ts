@@ -145,6 +145,11 @@ export interface GitBase {
   index: string | null
 }
 
+export interface GitStatus {
+  branch: string | null
+  entries: Record<string, string>
+}
+
 export interface FileEntry {
   name: string
   path: string

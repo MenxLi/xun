@@ -57,10 +57,10 @@ export function useFileTree(options: {
   const gitRepos = ref<Set<string>>(new Set())
   const gitStatus = ref<Record<string, string>>({})
   let generation = 0
-  let gitStatusRequest = 0
 
   const rootLoaded = computed(() => '' in dirEntries.value)
   const rootEmpty = computed(() => rootLoaded.value && !(dirEntries.value['']?.length))
+  const gitChangeCount = computed(() => Object.values(gitStatus.value).filter(code => code !== '!!').length)
 
   const gitInfo = computed(() => {
     const badges: Record<string, GitBadge> = {}
@@ -138,15 +138,28 @@ export function useFileTree(options: {
     expanded.value = new Set()
     loadingDirs.value = new Set()
     gitRepos.value = new Set()
+    gitBranch.value = null
+    gitStatus.value = {}
   }
 
-  function loadGitStatus() {
-    const request = ++gitStatusRequest
+  function loadGitStatus(gen = generation) {
     const agentId = options.agentId()
-    if (!options.available() || !agentId) { gitBranch.value = null; gitStatus.value = {}; return }
+    if (!options.available() || !agentId) {
+      gitBranch.value = null
+      gitStatus.value = {}
+      return
+    }
     api.gitStatus(agentId)
-      .then(data => { if (request === gitStatusRequest) { gitBranch.value = data.branch; gitStatus.value = data.entries } })
-      .catch(() => { if (request === gitStatusRequest) { gitBranch.value = null; gitStatus.value = {} } })
+      .then(data => {
+        if (gen !== generation) return
+        gitBranch.value = data.branch
+        gitStatus.value = data.entries
+      })
+      .catch(() => {
+        if (gen !== generation) return
+        gitBranch.value = null
+        gitStatus.value = {}
+      })
   }
 
   async function loadDir(dir: string, gen = generation): Promise<boolean> {
@@ -156,12 +169,14 @@ export function useFileTree(options: {
     try {
       const listing = await api.files(agentId, dir)
       if (gen !== generation) return false
-      const hasGit = listing.entries.some(entry => entry.name === '.git')
-      if (hasGit !== gitRepos.value.has(dir)) {
-        const next = new Set(gitRepos.value)
-        if (hasGit) next.add(dir)
-        else next.delete(dir)
-        gitRepos.value = next
+      if (dir) {
+        const hasGit = listing.entries.some(entry => entry.name === '.git')
+        if (hasGit !== gitRepos.value.has(dir)) {
+          const next = new Set(gitRepos.value)
+          if (hasGit) next.add(dir)
+          else next.delete(dir)
+          gitRepos.value = next
+        }
       }
       dirEntries.value = { ...dirEntries.value, [dir]: listing.entries.filter(entry => entry.name !== '.git') }
       return true
@@ -252,7 +267,9 @@ export function useFileTree(options: {
     loading,
     gitBranch,
     gitRepos,
+    gitStatus,
     gitBadges,
+    gitChangeCount,
     isIgnored,
     rootLoaded,
     rootEmpty,
@@ -263,5 +280,6 @@ export function useFileTree(options: {
     toggleDir,
     collapseAll,
     refresh,
+    loadGitStatus,
   }
 }

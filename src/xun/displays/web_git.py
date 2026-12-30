@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -58,8 +59,8 @@ def _parse_branch_header(header: str, repo_root: Path) -> str | None:
     return header.split("...", 1)[0].strip() or None
 
 
-def _git_status(workdir: Path) -> dict[str, object]:
-    repo_root = _git_repo_root(workdir)
+def _git_status(base: Path, cwd: Path) -> dict[str, object]:
+    repo_root = _git_repo_root(cwd)
     if not repo_root:
         return {"branch": None, "entries": {}}
     raw = _run_git(repo_root, "status", "--porcelain", "-b", "-uall", "--ignored=matching", "-z")
@@ -81,7 +82,7 @@ def _git_status(workdir: Path) -> dict[str, object]:
         if code[0] in ("R", "C"):
             i += 1  # skip original path emitted by -z for renames/copies
         try:
-            rel = (repo_root / raw_path).resolve().relative_to(workdir).as_posix()
+            rel = Path(os.path.normpath(repo_root / raw_path)).relative_to(base).as_posix()
         except ValueError:
             continue
         result[rel] = code
@@ -99,8 +100,14 @@ def build_git_router(agent_getter: Callable[[str], "Agent[Agent.T.Any]"]) -> API
         return _git_base(target, agent.workspace.workdir.expanduser().resolve())
 
     @router.get("/api/git/{agent_id}/status")
-    def git_status(agent_id: str) -> dict[str, object]:
-        workdir = agent_getter(agent_id).workspace.workdir.expanduser().resolve()
-        return _git_status(workdir)
+    def git_status(agent_id: str, path: str = "") -> dict[str, object]:
+        agent = agent_getter(agent_id)
+        workdir = agent.workspace.workdir.expanduser().resolve()
+        if not path:
+            return _git_status(workdir, workdir)
+        target = resolve_path(agent, path)
+        if not target.is_dir():
+            return {"branch": None, "entries": {}}
+        return _git_status(workdir, target)
 
     return router

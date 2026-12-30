@@ -493,8 +493,12 @@ body.resizing-y { cursor: row-resize; user-select: none; }
 .file-header-title { min-width: 0; flex: 1; }
 .file-header-row { margin-top: 2px; display: flex; align-items: center; gap: 6px; min-width: 0; }
 .file-header strong { display: block; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.git-branch-badge { flex: none; max-width: 120px; padding: 2px 5px; display: inline-flex; align-items: center; gap: 3px; border-radius: 4px; color: var(--muted); background: color-mix(in srgb, var(--hover) 70%, transparent); font: 500 10px/1 'Fira Code', monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.git-branch-badge { flex: none; max-width: 140px; padding: 2px 6px; display: inline-flex; align-items: center; gap: 4px; border: 0; border-radius: 4px; color: var(--muted); background: color-mix(in srgb, var(--hover) 70%, transparent); font: 500 10px/1 'Fira Code', monospace; cursor: pointer; transition: background .12s ease, color .12s ease; }
+.git-branch-badge > span:first-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.git-branch-badge:hover { color: var(--ink); background: var(--hover); }
+.git-branch-badge.active { color: var(--accent-dark); background: color-mix(in srgb, var(--accent-soft) 80%, transparent); }
 .git-branch-badge svg { flex: none; }
+.git-branch-count { flex: none; padding: 1px 4px; border-radius: 3px; color: var(--warm); background: color-mix(in srgb, var(--warm) 14%, transparent); font: 600 9px/1 'Fira Code', monospace; }
 .eyebrow { color: var(--muted); font: 500 9px/1 'Fira Code', monospace; text-transform: uppercase; letter-spacing: .06em; }
 .file-toolbar { height: 36px; padding: 3px 6px; flex: none; display: flex; align-items: center; gap: 1px; border-bottom: 1px solid var(--line-soft); }
 .file-toolbar .icon-button { width: 26px; height: 26px; border-radius: 5px; }
@@ -516,12 +520,14 @@ body.resizing-y { cursor: row-resize; user-select: none; }
 .tree-icon { width: 15px; height: 15px; flex: none; display: inline-grid; place-items: center; }
 .tree-chevron { transition: transform .12s ease; }
 .tree-chevron.open { transform: rotate(90deg); }
-.row-git-repo-badge { flex: none; display: inline-grid; place-items: center; color: var(--muted); opacity: .7; }
+.row-git-repo-badge { width: 20px; height: 20px; flex: none; margin-right: 2px; padding: 0; display: inline-grid; place-items: center; border: 0; border-radius: 4px; background: transparent; color: var(--muted); opacity: .75; cursor: pointer; transition: background .1s ease, color .1s ease, opacity .1s ease; }
+.row-git-repo-badge:hover { color: var(--accent-dark); background: color-mix(in srgb, var(--accent-soft) 80%, transparent); opacity: 1; }
 .row-serve-badge { flex: none; display: inline-grid; place-items: center; color: var(--accent); }
 .row-serve-badge:hover { color: var(--accent); }
 .row-git-badge { flex: none; margin-left: auto; font: 600 10px/1 'Fira Code', monospace; font-style: normal; }
 .row-git-badge.untracked, .row-git-badge.staged { color: #3fb950; }
 .row-git-badge.modified { color: var(--warm); }
+.row-git-badge.deleted { color: var(--danger); }
 .row-git-badge.dir { color: var(--warm); font-size: 13px; }
 .file-name span { overflow: hidden; font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
 .inline-name { cursor: default; }
@@ -563,6 +569,22 @@ body.resizing-y { cursor: row-resize; user-select: none; }
 .file-info { margin: 0; display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 10px 12px; font-size: 11px; }
 .file-info dt { color: var(--muted); }
 .file-info dd { min-width: 0; margin: 0; overflow-wrap: anywhere; font-family: 'Fira Code', monospace; }
+.git-changes-bar { height: 30px; padding: 0 6px; flex: none; display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--line-soft); background: color-mix(in srgb, var(--hover) 35%, transparent); }
+.git-changes-bar .icon-button { width: 22px; height: 22px; border-radius: 4px; }
+.git-changes-scope { min-width: 0; flex: 1; display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font: 500 10px/1 'Fira Code', monospace; }
+.git-changes-scope svg { flex: none; color: var(--accent); }
+.git-changes-repo { overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
+.git-changes-branch { flex: none; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.git-changes-list { gap: 8px; }
+.git-changes-group { display: flex; flex-direction: column; }
+.git-changes-heading { padding: 4px 6px 2px; display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 9.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.git-changes-count { padding: 1px 5px; border-radius: 4px; background: color-mix(in srgb, var(--hover) 70%, transparent); font: 600 9px/1.2 'Fira Code', monospace; }
+.git-change-row { width: 100%; padding: 0 6px; gap: 6px; border: 0; background: transparent; color: var(--ink); cursor: pointer; text-align: left; }
+.git-change-row::before { display: none; }
+.git-change-row:disabled { opacity: .5; cursor: default; }
+.git-change-row > svg { flex: none; color: var(--muted); }
+.git-change-path { min-width: 0; flex: 1; overflow: hidden; font: 11px/1.2 'Fira Code', monospace; text-overflow: ellipsis; white-space: nowrap; }
+.git-change-dir { color: var(--muted); }
 @keyframes dialog-backdrop-in { from { opacity: 0; } }
 @keyframes dialog-in { from { opacity: 0; transform: translateY(4px); } }
 .file-empty, .file-error { padding: 18px 10px; color: var(--muted); font-size: 10px; text-align: center; }
