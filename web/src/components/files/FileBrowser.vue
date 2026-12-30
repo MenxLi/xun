@@ -30,10 +30,6 @@ const path = computed({
   get: () => state.value.path,
   set: value => { state.value.path = value },
 })
-const previewFullscreen = computed({
-  get: () => state.value.previewFullscreen,
-  set: value => { state.value.previewFullscreen = value },
-})
 
 const search = ref('')
 const previewEntry = ref<FileInfo | null>(null)
@@ -123,14 +119,14 @@ function resizePreview(delta: number) {
 function setPreview(entry: FileInfo | null, fullscreen = false) {
   const current = previewEntry.value
   if (entry && current?.path === entry.path && current.modified_at === entry.modified_at) {
-    if (fullscreen) previewFullscreen.value = true
+    if (fullscreen) settings.previewFullscreen = true
     return
   }
   const apply = () => {
     previewEntry.value = entry
     previewDirty.value = false
     state.value.previewPath = entry?.path ?? null
-    previewFullscreen.value = Boolean(entry) && (fullscreen || previewFullscreen.value)
+    if (entry && fullscreen) settings.previewFullscreen = true
   }
   if (current && previewDirty.value) {
     pendingPreviewDrop.value = apply
@@ -173,7 +169,7 @@ async function restoreBrowserState() {
     const file = asFileInfo(await api.fileInfo(agentId, previewPath))
     if (request === metadataRequest && sessionKey === props.sessionKey && agentId === props.agentId && file) setPreview(file)
   } catch {
-    if (request === metadataRequest && sessionKey === props.sessionKey && agentId === props.agentId) previewFullscreen.value = false
+    if (request === metadataRequest && sessionKey === props.sessionKey && agentId === props.agentId) state.value.previewPath = null
   }
 }
 
@@ -182,7 +178,6 @@ watch([() => props.sessionKey, () => props.agentId, () => props.available],
     if (sessionKey === previousSessionKey && agentId !== previousAgentId) {
       state.value.path = ''
       state.value.previewPath = null
-      state.value.previewFullscreen = false
     }
     void restoreBrowserState()
   },
@@ -384,7 +379,7 @@ function servePath(target: string) {
 </script>
 
 <template>
-  <aside class="file-browser" :class="{ 'drag-active': dragActive, 'has-fullscreen-preview': previewEntry && previewFullscreen }" :style="{ '--sidebar-w': `${settings.filesWidth}px` }" @dragenter.prevent="onDragEnter" @dragover.prevent @dragleave.prevent="onDragLeave" @drop.prevent="onDrop">
+  <aside class="file-browser" :class="{ 'drag-active': dragActive, 'has-fullscreen-preview': previewEntry && settings.previewFullscreen }" :style="{ '--sidebar-w': `${settings.filesWidth}px` }" @dragenter.prevent="onDragEnter" @dragover.prevent @dragleave.prevent="onDragLeave" @drop.prevent="onDrop">
     <ResizeHandle orientation="horizontal" @drag="resizeWidth" @reset="settings.filesWidth = 310" />
     <header class="file-header">
       <div class="file-header-title">
@@ -494,7 +489,7 @@ function servePath(target: string) {
 
     <FilePreview
       v-if="previewEntry"
-      v-model:fullscreen="previewFullscreen"
+      v-model:fullscreen="settings.previewFullscreen"
       :agent-id="agentId"
       :entry="previewEntry"
       :style="{ height: `${settings.previewHeight}px`, '--sidebar-w': `${settings.filesWidth}px` }"

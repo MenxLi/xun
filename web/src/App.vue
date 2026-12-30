@@ -366,7 +366,7 @@ function openArtifact(path: string, dir: boolean) {
     browserState.value.path = path
   } else {
     browserState.value.previewPath = path
-    browserState.value.previewFullscreen = true
+    settings.previewFullscreen = true
   }
   if (narrowLayout.value) narrowPanel.value = 'files'
   else settings.filesOpen = true

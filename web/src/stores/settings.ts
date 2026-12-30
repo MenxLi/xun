@@ -14,6 +14,7 @@ export const useSettingsStore = defineStore('settings', {
     sessionsWidth: 216,
     filesWidth: 310,
     previewHeight: 260,
+    previewFullscreen: false,
     lastSessions: {} as Record<string, string>,
   }),
   persist: true,
