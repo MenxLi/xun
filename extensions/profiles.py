@@ -6,12 +6,14 @@ the default (`/profiles default`, this store) when nothing is remembered;
 """
 from __future__ import annotations
 
+import html
 import json
 import shlex
 from pathlib import Path
 from typing import TypedDict
 
 from xun import Agent, Command, CommandRegistry, ExtensionContext, JsonEntry, Result, extension_attr
+from xun.core.display_event import HTMLInfoEvent
 
 type Profiles = dict[str, list[str]]
 
@@ -22,6 +24,8 @@ class Store(TypedDict):
 RESET = "null"
 RESERVED = ("default", RESET)
 STATE_KEY = "profiles.in-use"
+_CHIP = (' <span style="font-size:10px;padding:0 4px;border:1px solid var(--line-strong);'
+         'border-radius:3px;color:var(--muted);vertical-align:middle">{}</span>')
 
 def _load(path: Path) -> Store:
     """Read the store, tolerating a bare profiles dict (earlier layout)."""
@@ -58,13 +62,12 @@ def _auto_apply(path: Path, agent: Agent[Agent.T.Init]) -> None:
         _apply(agent, store["profiles"][name])
 
 def _set(path: Path, agent: Agent[Agent.T.Init], args: list[str]) -> None:
-    """Save the /config arguments under a profile name, replacing any
-    existing profile of the same name.
+    """Save the /config arguments under an id.
 
-    Usage: set <name> <values...>
+    Usage: set <id> <config args...>
     """
     if len(args) < 2:
-        raise ValueError("Usage: profiles set <name> <values...>")
+        raise ValueError("Usage: profiles set <id> <config args...>")
     name, values = args[0], args[1:]
     if name in RESERVED:
         raise ValueError(f"'{name}' is a reserved name")
@@ -75,10 +78,10 @@ def _set(path: Path, agent: Agent[Agent.T.Init], args: list[str]) -> None:
 def _del(path: Path, agent: Agent[Agent.T.Init], args: list[str]) -> None:
     """Delete a profile.
 
-    Usage: del <name>
+    Usage: del <id>
     """
     if len(args) != 1:
-        raise ValueError("Usage: profiles del <name>")
+        raise ValueError("Usage: profiles del <id>")
     store = _load(path)
     if args[0] not in store["profiles"]:
         raise ValueError(f"No profile found for name: {args[0]}")
@@ -101,15 +104,23 @@ def _list(path: Path, agent: Agent[Agent.T.Init], args: list[str]) -> None:
         agent.display_info("No saved profiles.")
         return
     in_use, default = _remembered(agent), store["default"]
-    lines = []
+    e = html.escape
+    items = []
     for name, values in store["profiles"].items():
+        raw = shlex.join(values)
         marks = [label for label, ref in (("in use", in_use), ("default", default)) if name == ref]
-        marker = f" ({', '.join(marks)})" if marks else ""
-        lines.append(f"{name}{marker}: {shlex.join(values)}")
-    agent.display_info("\n".join(lines))
+        chips = "".join(_CHIP.format(e(m)) for m in marks)
+        items.append(
+            f'<div style="margin:4px 0"><code>{e(name)}</code>{chips} '
+            f'<span style="color:var(--muted);font-size:12px">{e(raw)}</span></div>'
+        )
+    agent.display_event(HTMLInfoEvent(
+        title=f"Profiles ({len(items)})",
+        html="".join(items),
+    ))
 
 def _use(path: Path, agent: Agent[Agent.T.Init], args: list[str]) -> None:
-    """Apply a profile and remember it for future inits.
+    """Apply a profile; remembered across restarts.
 
     Usage: use <id|null>
     """
@@ -127,7 +138,7 @@ def _use(path: Path, agent: Agent[Agent.T.Init], args: list[str]) -> None:
         _remember(agent, name)
 
 def _default(path: Path, agent: Agent[Agent.T.Init], args: list[str]) -> None:
-    """Set the default profile and activate it now.
+    """Set the fallback profile, applied when nothing is remembered.
 
     Usage: default <id|null>
     """
@@ -171,17 +182,17 @@ def setup_extension(ctx: ExtensionContext):
 
     registry = CommandRegistry().register(
         Command(name="set", handler=lambda agent, args: _set(path, agent, args),
-                description="Save the /config arguments under a profile name."),
+                description="Save /config arguments under an id."),
         Command(name="del", handler=lambda agent, args: _del(path, agent, args),
                 description="Delete a profile."),
         Command(name="list", handler=lambda agent, args: _list(path, agent, args),
-                description="List the saved profiles."),
+                description="List profiles with their config args."),
         Command(name="use", handler=lambda agent, args: _use(path, agent, args),
-                description="Apply a profile and remember it for future inits; 'null' falls back to the default."),
+                description="Apply a profile; remembered across restarts. 'null' falls back to the default."),
         Command(name="default", handler=lambda agent, args: _default(path, agent, args),
-                description="Set the default profile and activate it now; 'null' clears it."),
+                description="Set the fallback profile, applied when nothing is remembered."),
         Command(name="reset", handler=lambda agent, args: _reset(path, agent, args),
-                description="Delete all saved profiles."),
+                description="Delete all profiles."),
     )
     ctx.agent.command.register(Command(
         name="profiles",
