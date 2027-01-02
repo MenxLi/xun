@@ -4,15 +4,27 @@ from __future__ import annotations
 import json
 import shlex
 from pathlib import Path
+from typing import TypedDict
 
 from xun import Agent, Command, CommandRegistry, ExtensionContext, extension_attr
 
 type Profiles = dict[str, list[str]]
+class ProfileData(TypedDict):
+    in_use: str | None
+    profiles: Profiles
 
-def _load(path: Path) -> Profiles:
-    return json.loads(path.read_text()) if path.exists() else {}
+def _load(path: Path) -> ProfileData:
+    """Read the store, migrating v1 data (a bare profiles dict) on the fly."""
+    if not path.exists():
+        return {"in_use": None, "profiles": {}}
+    raw = json.loads(path.read_text())
+    if isinstance(raw, dict) and isinstance(raw.get("profiles"), dict):
+        data: ProfileData = {"in_use": raw.get("in_use"), "profiles": raw["profiles"]}
+        return data
+    data: ProfileData = {"in_use": None, "profiles": raw if isinstance(raw, dict) else {}}
+    return data
 
-def _save(path: Path, data: Profiles) -> None:
+def _save(path: Path, data: ProfileData) -> None:
     path.write_text(json.dumps(data, indent=1))
 
 def _set(path: Path, agent: Agent[Agent.T.Init], args: list[str]) -> None:
@@ -24,9 +36,9 @@ def _set(path: Path, agent: Agent[Agent.T.Init], args: list[str]) -> None:
     if len(args) < 2:
         raise ValueError("Usage: profiles set <name> <values...>")
     name, values = args[0], args[1:]
-    profiles = _load(path)
-    profiles[name] = values
-    _save(path, profiles)
+    data = _load(path)
+    data["profiles"][name] = values
+    _save(path, data)
 
 def _del(path: Path, agent: Agent[Agent.T.Init], args: list[str]) -> None:
     """Delete a profile.
@@ -35,11 +47,13 @@ def _del(path: Path, agent: Agent[Agent.T.Init], args: list[str]) -> None:
     """
     if len(args) != 1:
         raise ValueError("Usage: profiles del <name>")
-    profiles = _load(path)
-    if args[0] not in profiles:
+    data = _load(path)
+    if args[0] not in data["profiles"]:
         raise ValueError(f"No profile found for name: {args[0]}")
-    del profiles[args[0]]
-    _save(path, profiles)
+    del data["profiles"][args[0]]
+    if data["in_use"] == args[0]:
+        data["in_use"] = None
+    _save(path, data)
 
 def _list(path: Path, agent: Agent[Agent.T.Init], args: list[str]) -> None:
     """List the saved profiles.
@@ -48,11 +62,15 @@ def _list(path: Path, agent: Agent[Agent.T.Init], args: list[str]) -> None:
     """
     if args:
         raise ValueError("Usage: profiles list")
-    profiles = _load(path)
-    if not profiles:
+    data = _load(path)
+    if not data["profiles"]:
         agent.display_info("No saved profiles.")
         return
-    agent.display_info("\n".join(f"{name}: {shlex.join(values)}" for name, values in profiles.items()))
+    lines = []
+    for name, values in data["profiles"].items():
+        marker = " (in use)" if name == data["in_use"] else ""
+        lines.append(f"{name}{marker}: {shlex.join(values)}")
+    agent.display_info("\n".join(lines))
 
 def _use(path: Path, agent: Agent[Agent.T.Init], args: list[str]) -> None:
     """Apply a profile.
@@ -61,11 +79,14 @@ def _use(path: Path, agent: Agent[Agent.T.Init], args: list[str]) -> None:
     """
     if len(args) != 1:
         raise ValueError("Usage: profiles use <name>")
-    profiles = _load(path)
-    if args[0] not in profiles:
-        raise ValueError(f"No profile found for name: {args[0]}")
+    data = _load(path)
+    name = args[0]
+    if name not in data["profiles"]:
+        raise ValueError(f"No profile found for name: {name}")
     # shlex.quote so values survive the shlex.split inside execute_command
-    agent.execute_command('config', shlex.join(profiles[args[0]]))
+    r = agent.execute_command('config', shlex.join(data["profiles"][name]))
+    data["in_use"] = name if r.is_ok() else None
+    _save(path, data)
 
 def _reset(path: Path, agent: Agent[Agent.T.Init], args: list[str]) -> None:
     """Delete all saved profiles.
@@ -86,6 +107,16 @@ def setup_extension(ctx: ExtensionContext):
         raise ValueError("Agent command 'config' is required.")
 
     path = ctx.data_dir() / "profiles.json"
+    data = _load(path)
+
+    in_use = data["in_use"]
+    if in_use is not None and in_use not in data["profiles"]:
+        in_use = None
+    if in_use is not None:
+        ctx.agent.hooks.after_initialize.add_once(
+            lambda args: _use(path, args.agent, [in_use])
+        )
+
     registry = CommandRegistry().register(
         Command(name="set", handler=lambda agent, args: _set(path, agent, args),
                 description="Save the /config arguments under a profile name."),
