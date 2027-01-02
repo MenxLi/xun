@@ -1,4 +1,9 @@
-"""Named profiles of /config arguments, e.g. one per provider."""
+"""Named profiles of /config arguments, e.g. one per provider.
+
+Init applies the remembered profile (`/profiles use`, agent persist state), or
+the default (`/profiles default`, this store) when nothing is remembered;
+`null` clears either.
+"""
 from __future__ import annotations
 
 import json
@@ -6,26 +11,51 @@ import shlex
 from pathlib import Path
 from typing import TypedDict
 
-from xun import Agent, Command, CommandRegistry, ExtensionContext, extension_attr
+from xun import Agent, Command, CommandRegistry, ExtensionContext, JsonEntry, Result, extension_attr
 
 type Profiles = dict[str, list[str]]
-class ProfileData(TypedDict):
-    in_use: str | None
+
+class Store(TypedDict):
+    default: str | None
     profiles: Profiles
 
-def _load(path: Path) -> ProfileData:
-    """Read the store, migrating v1 data (a bare profiles dict) on the fly."""
+RESET = "null"
+RESERVED = ("default", RESET)
+STATE_KEY = "profiles.in-use"
+
+def _load(path: Path) -> Store:
+    """Read the store, tolerating a bare profiles dict (earlier layout)."""
     if not path.exists():
-        return {"in_use": None, "profiles": {}}
+        return {"default": None, "profiles": {}}
     raw = json.loads(path.read_text())
     if isinstance(raw, dict) and isinstance(raw.get("profiles"), dict):
-        data: ProfileData = {"in_use": raw.get("in_use"), "profiles": raw["profiles"]}
-        return data
-    data: ProfileData = {"in_use": None, "profiles": raw if isinstance(raw, dict) else {}}
-    return data
+        default = raw.get("default")
+        return {"default": default if isinstance(default, str) else None,
+                "profiles": raw["profiles"]}
+    return {"default": None, "profiles": raw if isinstance(raw, dict) else {}}
 
-def _save(path: Path, data: ProfileData) -> None:
+def _save(path: Path, data: Store) -> None:
     path.write_text(json.dumps(data, indent=1))
+
+def _remembered(agent: Agent[Agent.T.Init]) -> str | None:
+    entry = agent.state.get_entry(STATE_KEY, lambda: JsonEntry(None))
+    return entry.value if isinstance(entry.value, str) else None
+
+def _remember(agent: Agent[Agent.T.Init], name: str | None) -> None:
+    agent.state[STATE_KEY] = JsonEntry(name)
+
+def _apply(agent: Agent[Agent.T.Init], values: list[str]) -> Result:
+    # shlex.quote so values survive the shlex.split inside execute_command
+    return agent.execute_command('config', shlex.join(values))
+
+def _auto_apply(path: Path, agent: Agent[Agent.T.Init]) -> None:
+    """After init: re-apply the remembered profile, else the default one."""
+    store = _load(path)
+    name = _remembered(agent)
+    if name not in store["profiles"]:
+        name = store["default"] if store["default"] in store["profiles"] else None
+    if name is not None:
+        _apply(agent, store["profiles"][name])
 
 def _set(path: Path, agent: Agent[Agent.T.Init], args: list[str]) -> None:
     """Save the /config arguments under a profile name, replacing any
@@ -36,9 +66,11 @@ def _set(path: Path, agent: Agent[Agent.T.Init], args: list[str]) -> None:
     if len(args) < 2:
         raise ValueError("Usage: profiles set <name> <values...>")
     name, values = args[0], args[1:]
-    data = _load(path)
-    data["profiles"][name] = values
-    _save(path, data)
+    if name in RESERVED:
+        raise ValueError(f"'{name}' is a reserved name")
+    store = _load(path)
+    store["profiles"][name] = values
+    _save(path, store)
 
 def _del(path: Path, agent: Agent[Agent.T.Init], args: list[str]) -> None:
     """Delete a profile.
@@ -47,13 +79,15 @@ def _del(path: Path, agent: Agent[Agent.T.Init], args: list[str]) -> None:
     """
     if len(args) != 1:
         raise ValueError("Usage: profiles del <name>")
-    data = _load(path)
-    if args[0] not in data["profiles"]:
+    store = _load(path)
+    if args[0] not in store["profiles"]:
         raise ValueError(f"No profile found for name: {args[0]}")
-    del data["profiles"][args[0]]
-    if data["in_use"] == args[0]:
-        data["in_use"] = None
-    _save(path, data)
+    del store["profiles"][args[0]]
+    if _remembered(agent) == args[0]:
+        _remember(agent, None)
+    if store["default"] == args[0]:
+        store["default"] = None
+    _save(path, store)
 
 def _list(path: Path, agent: Agent[Agent.T.Init], args: list[str]) -> None:
     """List the saved profiles.
@@ -62,31 +96,54 @@ def _list(path: Path, agent: Agent[Agent.T.Init], args: list[str]) -> None:
     """
     if args:
         raise ValueError("Usage: profiles list")
-    data = _load(path)
-    if not data["profiles"]:
+    store = _load(path)
+    if not store["profiles"]:
         agent.display_info("No saved profiles.")
         return
+    in_use, default = _remembered(agent), store["default"]
     lines = []
-    for name, values in data["profiles"].items():
-        marker = " (in use)" if name == data["in_use"] else ""
+    for name, values in store["profiles"].items():
+        marks = [label for label, ref in (("in use", in_use), ("default", default)) if name == ref]
+        marker = f" ({', '.join(marks)})" if marks else ""
         lines.append(f"{name}{marker}: {shlex.join(values)}")
     agent.display_info("\n".join(lines))
 
 def _use(path: Path, agent: Agent[Agent.T.Init], args: list[str]) -> None:
-    """Apply a profile.
+    """Apply a profile and remember it for future inits.
 
-    Usage: use <name>
+    Usage: use <id|null>
     """
     if len(args) != 1:
-        raise ValueError("Usage: profiles use <name>")
-    data = _load(path)
+        raise ValueError("Usage: profiles use <id|null>")
     name = args[0]
-    if name not in data["profiles"]:
+    store = _load(path)
+    if name == RESET:
+        _remember(agent, None)
+        _auto_apply(path, agent)  # memory cleared: fall back to the default
+        return
+    if name not in store["profiles"]:
         raise ValueError(f"No profile found for name: {name}")
-    # shlex.quote so values survive the shlex.split inside execute_command
-    r = agent.execute_command('config', shlex.join(data["profiles"][name]))
-    data["in_use"] = name if r.is_ok() else None
-    _save(path, data)
+    if _apply(agent, store["profiles"][name]).is_ok():
+        _remember(agent, name)
+
+def _default(path: Path, agent: Agent[Agent.T.Init], args: list[str]) -> None:
+    """Set the default profile and activate it now.
+
+    Usage: default <id|null>
+    """
+    if len(args) != 1:
+        raise ValueError("Usage: profiles default <id|null>")
+    store = _load(path)
+    name = args[0]
+    if name == RESET:
+        store["default"] = None
+        _save(path, store)
+        return
+    if name not in store["profiles"]:
+        raise ValueError(f"No profile found for name: {name}")
+    if _apply(agent, store["profiles"][name]).is_ok():
+        store["default"] = name
+        _save(path, store)
 
 def _reset(path: Path, agent: Agent[Agent.T.Init], args: list[str]) -> None:
     """Delete all saved profiles.
@@ -99,23 +156,18 @@ def _reset(path: Path, agent: Agent[Agent.T.Init], args: list[str]) -> None:
         "Are you sure you want to delete all saved profiles?", 
         skip_auto_confirm=True
         ).choice:
+        _remember(agent, None)
         path.unlink(missing_ok=True)
 
-@extension_attr(api_min_version="1.7.0", data_version="1")
+@extension_attr(api_min_version="1.7.0", data_version="2")
 def setup_extension(ctx: ExtensionContext):
     if not ctx.agent.command.get('config'):
         raise ValueError("Agent command 'config' is required.")
 
     path = ctx.data_dir() / "profiles.json"
-    data = _load(path)
-
-    in_use = data["in_use"]
-    if in_use is not None and in_use not in data["profiles"]:
-        in_use = None
-    if in_use is not None:
-        ctx.agent.hooks.after_initialize.add_once(
-            lambda args: _use(path, args.agent, [in_use])
-        )
+    ctx.agent.hooks.after_initialize.add_once(
+        lambda args: _auto_apply(path, args.agent)
+    )
 
     registry = CommandRegistry().register(
         Command(name="set", handler=lambda agent, args: _set(path, agent, args),
@@ -125,7 +177,9 @@ def setup_extension(ctx: ExtensionContext):
         Command(name="list", handler=lambda agent, args: _list(path, agent, args),
                 description="List the saved profiles."),
         Command(name="use", handler=lambda agent, args: _use(path, agent, args),
-                description="Apply a profile."),
+                description="Apply a profile and remember it for future inits; 'null' falls back to the default."),
+        Command(name="default", handler=lambda agent, args: _default(path, agent, args),
+                description="Set the default profile and activate it now; 'null' clears it."),
         Command(name="reset", handler=lambda agent, args: _reset(path, agent, args),
                 description="Delete all saved profiles."),
     )
