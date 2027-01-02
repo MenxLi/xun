@@ -108,7 +108,7 @@ def default_commands() -> list[Command]:
 
         # avoid sending the old API key to a different provider.
         if agent.config.provider.openai_base_url != config.provider.openai_base_url and \
-            agent.config.provider.openai_api_key == config.provider.openai_api_key:
+            not "provider.openai_api_key" in updated:
             config.provider.openai_api_key = ""
             updated["provider.openai_api_key"] = ""
 
